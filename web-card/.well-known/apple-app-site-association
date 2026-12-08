@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.app.tessera.cards"],
+        "components": [{ "/": "/c/*", "comment": "Digital business cards" }]
+      }
+    ]
+  }
+}

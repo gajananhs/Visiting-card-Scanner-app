@@ -1,0 +1,2 @@
+# Netlify / Cloudflare Pages: serve the card page for every /c/<slug> URL.
+/c/*  /card.html  200

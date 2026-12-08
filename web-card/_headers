@@ -1,0 +1,13 @@
+# Netlify / Cloudflare Pages headers.
+/.well-known/apple-app-site-association
+  Content-Type: application/json
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src https://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+
+/c/*
+  X-Robots-Tag: noindex, nofollow, noarchive
