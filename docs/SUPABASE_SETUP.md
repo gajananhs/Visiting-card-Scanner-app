@@ -30,6 +30,7 @@ npx supabase db push          # applies supabase/migrations/*.sql in order
 | --- | --- |
 | `20261208000000_init.sql` | `profiles` (with a sign-up trigger) and the 10 synced tables, mirroring the device schema. Also adds triggers that force `user_id = auth.uid()` and set `server_updated_at` from the server clock, RLS policies, pull indexes, three storage buckets with folder policies, `get_public_card(slug)` and `my_card_views()`. |
 | `20261208000100_ai_quota.sql` | `ai_usage` (no client access) and `consume_ai_quota(limit)` for the assistant's daily quota |
+| `20261208000200_table_grants.sql` | Table privileges: `authenticated` gets select/insert/update on the 11 synced tables; `anon` gets none. RLS decides which rows; without these grants a project whose default privileges omit them answers every query with `permission denied`. |
 
 ### What the policies enforce
 
