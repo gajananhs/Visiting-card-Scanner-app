@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 /**
@@ -30,7 +31,7 @@ export async function configureNotifications(): Promise<void> {
       await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL, {
         name: 'Follow-up reminders',
         description: 'Reminders to follow up with contacts you met',
-        importance: Notifications.AndroidImportance.HIGH,
+        importance: AndroidImportance.HIGH,
         lightColor: '#0D8A72',
       });
     }

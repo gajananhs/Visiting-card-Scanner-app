@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 
-import { contactsRepo, remindersRepo } from '@/db';
+import { contactsRepo, notesRepo, remindersRepo } from '@/db';
 import { displayName } from '@/lib/strings';
 import { getSettings } from '@/stores/settingsStore';
 
@@ -76,6 +76,10 @@ export async function editFollowUp(id: string, patch: { title?: string; notes?: 
 export async function completeFollowUp(id: string) {
   await remindersRepo.completeReminder(id);
   await schedule(id);
+  const r = await remindersRepo.getReminder(id);
+  if (r?.contactId) {
+    await notesRepo.logInteraction(r.contactId, 'reminder_done', `Follow-up done: ${r.title}`).catch(() => {});
+  }
 }
 
 export async function reopenFollowUp(id: string) {
@@ -87,6 +91,12 @@ export async function snoozeFollowUp(id: string, minutes: number) {
   const base = Math.max(Date.now(), new Date((await remindersRepo.getReminder(id))?.dueAt ?? Date.now()).getTime());
   const next = new Date(Math.max(Date.now(), base) + minutes * 60_000);
   await remindersRepo.updateReminder(id, { dueAt: next.toISOString(), status: 'pending', completedAt: null });
+  await schedule(id);
+}
+
+/** Moves a reminder to an absolute time (e.g. "tomorrow morning") and re-arms its notification. */
+export async function snoozeFollowUpUntil(id: string, until: Date) {
+  await remindersRepo.updateReminder(id, { dueAt: until.toISOString(), status: 'pending', completedAt: null });
   await schedule(id);
 }
 
