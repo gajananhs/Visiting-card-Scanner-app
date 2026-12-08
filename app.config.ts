@@ -12,6 +12,10 @@ const APP_NAME = process.env.APP_NAME ?? 'Tessera';
 const BUNDLE_ID = process.env.APP_BUNDLE_ID ?? 'app.tessera.cards';
 const SCHEME = process.env.APP_SCHEME ?? 'tessera';
 
+/** One microphone string for every plugin that touches NSMicrophoneUsageDescription (they overwrite each other). */
+const MICROPHONE_USAGE = 'Tessera records voice notes that you attach to contacts.';
+const CAMERA_USAGE = 'Tessera uses the camera to scan business cards and QR codes.';
+
 /** Host that serves the public digital-card page, e.g. `cards.example.com`. */
 function cardHost(): string | null {
   const raw = process.env.EXPO_PUBLIC_CARD_BASE_URL;
@@ -42,13 +46,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       supportsTablet: true,
       associatedDomains: host ? [`applinks:${host}`] : undefined,
       infoPlist: {
-        NSCameraUsageDescription:
-          'Tessera uses the camera to scan business cards and QR codes.',
+        NSCameraUsageDescription: CAMERA_USAGE,
         NSPhotoLibraryUsageDescription:
           'Tessera lets you pick photos of business cards, your profile photo and company logo.',
         NSContactsUsageDescription:
           'Tessera can save scanned contacts to your phone and import contacts you choose.',
-        NSMicrophoneUsageDescription: 'Tessera records voice notes that you attach to contacts.',
+        NSMicrophoneUsageDescription: MICROPHONE_USAGE,
         ITSAppUsesNonExemptEncryption: false,
       },
     },
@@ -69,7 +72,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'android.permission.POST_NOTIFICATIONS',
         'android.permission.VIBRATE',
       ],
-      blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION'],
+      // Added by libraries or the template but never used by Tessera.
+      blockedPermissions: ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.SYSTEM_ALERT_WINDOW'],
       intentFilters: host
         ? [
             {
@@ -87,7 +91,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: [
       'expo-router',
       'expo-sqlite',
-      'expo-secure-store',
+      // No biometric-protected items, so no Face ID usage string.
+      ['expo-secure-store', { faceIDPermission: false }],
       'expo-font',
       'expo-localization',
       'expo-web-browser',
@@ -106,8 +111,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         'expo-camera',
         {
-          cameraPermission: 'Tessera uses the camera to scan business cards and QR codes.',
-          microphonePermission: false,
+          cameraPermission: CAMERA_USAGE,
+          // Must not be `false`: that deletes the microphone string voice notes need on iOS.
+          microphonePermission: MICROPHONE_USAGE,
           recordAudioAndroid: false,
           barcodeScannerEnabled: true,
         },
@@ -117,8 +123,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         {
           photosPermission:
             'Tessera lets you pick photos of business cards, your profile photo and company logo.',
-          cameraPermission: 'Tessera uses the camera to scan business cards and QR codes.',
-          microphonePermission: false,
+          cameraPermission: CAMERA_USAGE,
+          // Must not be `false`: that blocks RECORD_AUDIO, which voice notes need on Android.
+          microphonePermission: MICROPHONE_USAGE,
         },
       ],
       [
@@ -131,8 +138,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         'expo-audio',
         {
-          microphonePermission: 'Tessera records voice notes that you attach to contacts.',
+          microphonePermission: MICROPHONE_USAGE,
           recordAudioAndroid: true,
+          // Voice notes play in the foreground only: no background audio mode / media foreground service.
+          enableBackgroundPlayback: false,
         },
       ],
       [
@@ -145,7 +154,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         'react-native-document-scanner-plugin',
         {
-          cameraPermission: 'Tessera uses the camera to scan business cards and QR codes.',
+          cameraPermission: CAMERA_USAGE,
         },
       ],
     ],
