@@ -258,7 +258,9 @@ export async function mergeContacts(
       const dupes = await db.getAllAsync<{ id: string }>(
         `SELECT id FROM ${table} t WHERE t.contact_id = ? AND t.deleted_at IS NULL AND EXISTS (
            SELECT 1 FROM ${table} o WHERE o.contact_id = t.contact_id AND o.${col} = t.${col}
-             AND o.deleted_at IS NULL AND o.created_at < t.created_at)`,
+             AND o.deleted_at IS NULL
+             -- keep the oldest link; ties (same millisecond) are broken by id so exactly one survives
+             AND (o.created_at < t.created_at OR (o.created_at = t.created_at AND o.id < t.id)))`,
         [primaryId],
       );
       for (const { id } of dupes) {
