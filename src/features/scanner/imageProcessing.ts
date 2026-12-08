@@ -45,9 +45,24 @@ export async function rotateImage(uri: string, degrees: 90 | -90 | 180): Promise
   return { uri: saved.uri, width: saved.width, height: saved.height };
 }
 
-/** Normalises an image picked from the gallery or the document scanner. */
+/** Normalises an image picked from the gallery. */
 export async function processPicked(asset: { uri: string; width: number; height: number }): Promise<ProcessedImage> {
   return processCapture(asset);
+}
+
+/**
+ * Normalises an image whose size is unknown (e.g. the native document scanner,
+ * which already cropped and perspective-corrected it).
+ */
+export async function processUri(uri: string): Promise<ProcessedImage> {
+  const probe = await ImageManipulator.manipulate(uri).renderAsync();
+  const size = { width: probe.width, height: probe.height };
+  const target = ocrTargetSize(size);
+  const ctx = ImageManipulator.manipulate(uri);
+  if (target) ctx.resize({ width: target.width });
+  const ref = await ctx.renderAsync();
+  const saved = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.88 });
+  return { uri: saved.uri, width: saved.width, height: saved.height, originalUri: uri };
 }
 
 /** Moves a processed scan into permanent app storage. */

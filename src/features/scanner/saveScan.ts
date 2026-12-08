@@ -43,9 +43,14 @@ export async function saveScan(input: SaveScanInput): Promise<SaveScanResult> {
     await contactsRepo.updateContact(contactId, normalizeDraft(input.mergeInto.merged));
     await notesRepo.logInteraction(contactId, 'scanned', 'Card scanned again — details updated');
   } else {
-    const contact = await contactsRepo.createContact({ ...draft, source: 'scan' });
+    const source = input.pages.length ? 'scan' : draft.source === 'manual' ? 'scan' : draft.source;
+    const contact = await contactsRepo.createContact({ ...draft, source });
     contactId = contact.id;
-    await notesRepo.logInteraction(contactId, 'scanned', 'Business card scanned');
+    await notesRepo.logInteraction(
+      contactId,
+      'scanned',
+      source === 'qr' ? 'Added from a QR code' : 'Business card scanned',
+    );
   }
 
   if (settings.saveOriginalImages) {

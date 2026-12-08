@@ -4,6 +4,7 @@ import { CircleUserRound, House, IdCard, ScanLine, Users, type LucideIcon } from
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { ScalePressable, TAB_BAR_HEIGHT, Text } from '@/components/ui';
+import { startScanSession } from '@/features/scanner/session';
 import { haptics } from '@/lib/haptics';
 import { useTheme } from '@/theme';
 
@@ -45,6 +46,7 @@ export function TabBar({ state, emitter, navigateToTab, insets }: BottomTabBarPr
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (route.name === 'scan') {
               haptics.press();
+              startScanSession();
               router.push('/scan/camera');
               return;
             }

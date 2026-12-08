@@ -108,10 +108,6 @@ function RootNavigator() {
           options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }}
         />
         <Stack.Screen name="scan/review" options={{ gestureEnabled: false }} />
-        <Stack.Screen
-          name="scan/qr"
-          options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }}
-        />
         <Stack.Screen name="contact/new" options={modal} />
         <Stack.Screen name="contact/[id]/edit" options={modal} />
         <Stack.Screen name="contact/[id]/note" options={modal} />
