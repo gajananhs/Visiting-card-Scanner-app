@@ -77,7 +77,7 @@ Root Stack
 ├─ cards/[id]/edit · cards/[id]/share (modal) · c/[slug] (received card)
 ├─ reminders, reminders/edit (modal) · events, events/[id], events/edit (modal)
 ├─ data (import/export) · data/import · tags (modal) · assistant
-├─ settings/* · auth/sign-in (modal) · auth/callback (email links)
+├─ settings/* · auth/sign-in (modal) · auth/callback (Google redirect)
 ```
 
 Deep links: `tessera://c/<slug>` and, when `EXPO_PUBLIC_CARD_BASE_URL` is set, `https://<host>/c/<slug>` (iOS Universal Links, Android App Links).
@@ -87,7 +87,7 @@ Deep links: `tessera://c/<slug>` and, when `EXPO_PUBLIC_CARD_BASE_URL` is set, `
 | Store | Persisted | Purpose |
 | --- | --- | --- |
 | `settingsStore` | AsyncStorage | theme, onboarding, display name, OCR script, default country, scanner and reminder defaults, active event |
-| `authStore` | Supabase session (SecureStore-encrypted) | user, sign in/up, password reset |
+| `authStore` | Supabase session (SecureStore-encrypted) | user, Google sign-in, sign out |
 | `scanStore` | no | current scan session: pages, OCR result, draft, field confidences, confirmations, leftover text, batch counter |
 | `syncStore` | no | last sync, pending count, errors |
 | `toastStore`, `dialogStore` | no | global feedback UI |

@@ -97,7 +97,7 @@ Each permission is requested in context (first scan, first voice note, …). Set
 | --- | --- |
 | `tessera://c/<slug>` | received card screen (`src/app/c/[slug].tsx`) |
 | `https://<card host>/c/<slug>` | same, through Universal Links / App Links when the app is installed. Otherwise the browser shows the public page. |
-| `tessera://auth/callback?code=…` | email confirmation and password reset (Supabase redirect) |
+| `tessera://auth/callback?code=…` | Google sign-in redirect (Supabase PKCE code) |
 
 ## Validating without a device
 

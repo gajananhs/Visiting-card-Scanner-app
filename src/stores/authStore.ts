@@ -1,8 +1,10 @@
 import type { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { create } from 'zustand';
 
 import { isSupabaseConfigured, supabase } from '@/services/supabase/client';
+import { completeOAuthFromUrl } from '@/services/supabase/oauth';
 
 export type AuthStatus = 'initializing' | 'signedOut' | 'signedIn';
 
@@ -11,9 +13,8 @@ interface AuthState {
   session: Session | null;
   user: User | null;
   init: () => () => void;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, fullName: string) => Promise<{ needsConfirmation: boolean }>;
-  sendPasswordReset: (email: string) => Promise<void>;
+  /** Resolves false if the person closed the Google window without choosing an account. */
+  signInWithGoogle: () => Promise<boolean>;
   updateDisplayName: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -21,10 +22,10 @@ interface AuthState {
 function friendly(error: { message: string } | null): never | void {
   if (!error) return;
   const m = error.message.toLowerCase();
-  if (m.includes('invalid login')) throw new Error('Incorrect email or password.');
-  if (m.includes('email not confirmed')) throw new Error('Please confirm your email address first — check your inbox.');
-  if (m.includes('already registered')) throw new Error('An account with this email already exists. Try signing in.');
   if (m.includes('network') || m.includes('fetch')) throw new Error('No connection. Check your internet and try again.');
+  if (m.includes('provider is not enabled') || m.includes('unsupported provider'))
+    throw new Error('Google sign-in is not set up for this build yet.');
+  if (m.includes('access_denied') || m.includes('access denied')) throw new Error('Google sign-in was cancelled.');
   throw new Error(error.message);
 }
 
@@ -50,29 +51,23 @@ export const useAuthStore = create<AuthState>((set) => ({
     return () => data.subscription.unsubscribe();
   },
 
-  signIn: async (email, password) => {
+  signInWithGoogle: async () => {
     if (!supabase) throw new Error('Cloud sync is not configured for this build.');
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    friendly(error);
-  },
-
-  signUp: async (email, password, fullName) => {
-    if (!supabase) throw new Error('Cloud sync is not configured for this build.');
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: { data: { full_name: fullName.trim() }, emailRedirectTo: Linking.createURL('/auth/callback') },
+    const redirectTo = Linking.createURL('/auth/callback');
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
     });
     friendly(error);
-    return { needsConfirmation: !data.session };
-  },
-
-  sendPasswordReset: async (email) => {
-    if (!supabase) throw new Error('Cloud sync is not configured for this build.');
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: Linking.createURL('/auth/callback', { queryParams: { type: 'recovery' } }),
-    });
-    friendly(error);
+    if (!data?.url) throw new Error('Google sign-in is not available right now.');
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type !== 'success') return false;
+    try {
+      await completeOAuthFromUrl(result.url);
+    } catch (e) {
+      friendly(e instanceof Error ? e : { message: String(e) });
+    }
+    return true;
   },
 
   updateDisplayName: async (name) => {

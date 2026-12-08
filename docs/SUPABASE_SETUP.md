@@ -2,7 +2,7 @@
 
 Supabase is optional. Without it Tessera works fully offline on the device. Supabase adds:
 
-- **Auth:** email and password, with confirmation and reset links that open the app.
+- **Auth:** Google Sign-In only (Supabase Google provider, PKCE). There is no email/password UI, so no SMTP is needed.
 - **Postgres:** a replica of the device data, protected by row level security.
 - **Storage:** card images, voice notes, and card photos and logos.
 - **Public card page:** the `get_public_card()` function, called by `web-card/` with the anon key.
@@ -52,7 +52,17 @@ Dashboard → Authentication → URL Configuration:
 - **Site URL:** `tessera://auth/callback`
 - **Redirect URLs:** `tessera://**`, plus `exp://**` while developing with a dev client on a LAN.
 
-If you changed `APP_SCHEME`, use that scheme instead. Email confirmation is recommended (on by default). The app handles the confirmation and recovery links in `src/app/auth/callback.tsx`.
+If you changed `APP_SCHEME`, use that scheme instead. The Google redirect lands in `src/app/auth/callback.tsx` (and in the in-app browser result); both share one code exchange in `src/services/supabase/oauth.ts`.
+
+### Google Sign-In setup
+
+The app opens Supabase's Google flow in an in-app browser and finishes with a PKCE code, so it needs a **Web application** OAuth client. No Android client, no SHA-256 fingerprint and no native Google SDK are involved.
+
+1. Google Cloud Console → create or choose a project → **Google Auth Platform** → configure the consent screen (External, app name, support email). While it is in *Testing*, add each beta tester's Google address under **Audience → Test users** (up to 100).
+2. **Clients → Create client → Web application.** Under *Authorized redirect URIs* add `https://<project-ref>.supabase.co/auth/v1/callback`. Copy the client ID and client secret.
+3. Supabase Dashboard → Authentication → Providers → **Google**: enable it and paste the client ID and secret there. The secret lives only in Supabase; never put it in the app, in EAS variables or in git.
+4. Keep the redirect allow list at `tessera://**` (section above).
+5. Optional hardening once Google works: Authentication → Providers → **Email** → turn off, so password sign-ups can't be created through the API.
 
 For local development, `supabase/config.toml` holds the same settings, so `npx supabase start` gives you a local stack.
 
@@ -93,7 +103,7 @@ Deploy `web-card/` to any static host (Netlify, Vercel, Cloudflare Pages, S3 + C
 
 ## 6. Check it works
 
-1. Sign up in the app and confirm the email. The link should open the app and sign you in.
+1. Tap **Continue with Google** in the app. After you pick an account the browser closes and you're signed in.
 2. Add a contact. Within a few seconds Profile → Sync should show "Up to date", and the row appears in `public.contacts` with your `user_id`.
 3. Sign in on a second device. The contact arrives there.
 4. Create a digital card, make the email public and the phone hidden, then open the link QR on a phone without the app. Only the email shows, and **Save contact** downloads a `.vcf`.

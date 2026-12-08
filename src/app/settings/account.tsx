@@ -18,7 +18,6 @@ type Form = z.infer<typeof schema>;
 export default function AccountSettings() {
   const user = useAuthStore((s) => s.user);
   const updateDisplayName = useAuthStore((s) => s.updateDisplayName);
-  const sendPasswordReset = useAuthStore((s) => s.sendPasswordReset);
   const setSetting = useSettingsStore((s) => s.set);
   const name = useDisplayName();
   const { control, handleSubmit, formState } = useForm<Form>({ resolver: zodResolver(schema), defaultValues: { name } });
@@ -33,16 +32,6 @@ export default function AccountSettings() {
       toast.error(e instanceof Error ? e.message : "Couldn't update your name.");
     }
   });
-
-  const resetPassword = async () => {
-    if (!user?.email) return;
-    try {
-      await sendPasswordReset(user.email);
-      toast.success('Password reset email sent');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't send the email.");
-    }
-  };
 
   const onDelete = async () => {
     const ok = await confirm({
@@ -96,8 +85,7 @@ export default function AccountSettings() {
         <>
           <GroupLabel title="Sign-in" style={styles.group} />
           <ListGroup>
-            <ListRow title="Email" value={user.email ?? ''} />
-            <ListRow title="Reset password" subtitle="We'll email you a secure link" chevron onPress={() => void resetPassword()} />
+            <ListRow title="Google account" value={user.email ?? ''} />
           </ListGroup>
           <GroupLabel title="Danger zone" style={styles.group} />
           <ListGroup>
