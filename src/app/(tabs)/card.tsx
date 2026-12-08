@@ -21,6 +21,7 @@ import { cardsRepo } from '@/db';
 import { addCardFlow, openCardMenu } from '@/features/cards/actions';
 import { CardQrPanel, isLinkUsable, type QrMode } from '@/features/cards/components/CardQrPanel';
 import { DigitalCardView } from '@/features/cards/components/DigitalCardView';
+import { ExistingQrSection } from '@/features/cards/components/ExistingQrSection';
 import { CARD_KINDS, FIELD_LABELS } from '@/features/cards/model';
 import { createCardForUser, refreshCardViewCounts } from '@/features/cards/service';
 import { shareCardLink, shareViaWhatsApp } from '@/features/cards/share';
@@ -102,6 +103,7 @@ export default function MyCardScreen() {
             />
           ))}
         </ListGroup>
+        <ExistingQrSection />
       </Screen>
     );
   }
@@ -206,6 +208,8 @@ export default function MyCardScreen() {
           <ListGroup>
             <ListRow icon={Plus} title="Add another card" subtitle="Personal, company or freelance" chevron onPress={addCardFlow} />
           </ListGroup>
+
+          <ExistingQrSection />
         </View>
       ) : null}
     </Screen>
