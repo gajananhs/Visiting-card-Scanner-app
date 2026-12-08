@@ -9,7 +9,9 @@ import type { ContactDraft } from '@/types/models';
  * Edge function contract (POST, JSON):
  *   request  { task: AiTask, input: object }
  *   success  200 { result: <task result> }
- *   failure  4xx/5xx { error: string, code?: 'not_configured' | 'unsupported' | 'rate_limited' | 'bad_request' }
+ *   failure  4xx/5xx { error: string, code?: 'not_configured' | 'unsupported' | 'rate_limited' | 'bad_request' | 'unauthorized' | 'refused' }
+ *
+ * Implementation: supabase/functions/ai-assistant (see docs/AI.md).
  */
 export type AiTask = 'summarize_contact' | 'draft_follow_up' | 'suggest_tags' | 'enrich_from_text' | 'transcribe';
 

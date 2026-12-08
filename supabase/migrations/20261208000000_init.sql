@@ -376,6 +376,7 @@ as $$
   select c.id, c.view_count from public.digital_cards c where c.user_id = (select auth.uid());
 $$;
 
+revoke all on function public.my_card_views() from public, anon;
 grant execute on function public.my_card_views() to authenticated;
 
 -- ----------------------------------------------------------------- storage --

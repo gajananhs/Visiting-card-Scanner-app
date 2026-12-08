@@ -1,0 +1,45 @@
+# Supabase CLI configuration for local development (`supabase start`).
+# The hosted project is configured in the dashboard; see docs/SUPABASE_SETUP.md.
+project_id = "tessera"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[studio]
+enabled = true
+port = 54323
+
+[storage]
+enabled = true
+file_size_limit = "15MiB"
+
+[auth]
+enabled = true
+# Deep links back into the app after email confirmation / password reset.
+# "tessera" is APP_SCHEME; exp:// covers Expo Go during development.
+site_url = "tessera://auth/callback"
+additional_redirect_urls = ["tessera://**", "exp://**"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+secure_password_change = true
+
+[functions.ai-assistant]
+verify_jwt = true
+import_map = "./functions/ai-assistant/deno.json"
+
+[functions.delete-account]
+verify_jwt = true
+import_map = "./functions/delete-account/deno.json"
