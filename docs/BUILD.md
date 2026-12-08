@@ -53,8 +53,15 @@ npx eas-cli@latest build --profile development --platform android
 | `development-simulator` | dev client on the iOS simulator | — | simulator build |
 | `preview` | testers / QA | APK (sideload) | internal distribution (ad hoc) |
 | `production` | stores | AAB (Play Store), auto-incremented versionCode | App Store build, auto-incremented buildNumber |
+| `production-apk` | installing a release build directly on Android phones | APK (internal distribution) | — |
 
 The npm scripts wrap these: `build:android:dev`, `build:android:apk`, `build:android:aab`, `build:ios:dev`, `build:ios:prod`.
+
+To build the Android development APK with EAS and install it on a phone, export your project ID so `app.config.ts` can read it, then run the build. Do not commit the ID as a hardcoded value:
+
+```bash
+EAS_PROJECT_ID=<project-id> npx eas-cli@latest build --platform android --profile development
+```
 
 ### Android release
 
