@@ -34,6 +34,7 @@ interface QueueItem {
   enqueued_at: string;
 }
 
+const PULL_OVERLAP_MS = 15_000;
 const PULL_PAGE = 500;
 
 /**
@@ -134,7 +135,7 @@ export class SyncEngine {
         const local = localById.get(id);
         if (!local) continue; // row vanished locally (hard-deleted) — nothing to push
         const remote = remoteById.get(id);
-        if (remote && resolveConflict(local.updated_at, remote.updated_at) === 'takeRemote' && remote.updated_at !== local.updated_at) {
+        if (remote && resolveConflict(local.updated_at, remote.updated_at) === 'takeRemote' && !sameInstant(remote.updated_at, local.updated_at)) {
           takeRemote.push(remote);
           report.conflicts++;
         } else {
@@ -191,14 +192,21 @@ export class SyncEngine {
       const cfg = TABLE_CONFIG[table];
       const cursorKey = `pull_cursor:${this.userId}:${table}`;
       let cursor = await getMeta(cursorKey, this.db);
+      // First page re-reads a short window before the cursor: a transaction that
+      // committed late can carry a slightly older server timestamp. Re-reading is
+      // idempotent because equal rows are skipped in mergePulled.
+      let since = cursor ? new Date(Date.parse(cursor) - PULL_OVERLAP_MS).toISOString() : null;
       for (;;) {
-        const rows = await this.remote.pullSince(table, cursor, PULL_PAGE);
+        const rows = await this.remote.pullSince(table, since, PULL_PAGE);
         if (!rows.length) break;
         report.pulled += await this.mergePulled(cfg, rows, report);
         const last = rows[rows.length - 1].server_updated_at;
         if (typeof last === 'string') {
-          cursor = last;
-          await setMeta(cursorKey, cursor, this.db);
+          if (!cursor || Date.parse(last) > Date.parse(cursor)) {
+            cursor = last;
+            await setMeta(cursorKey, cursor, this.db);
+          }
+          since = last;
         }
         if (rows.length < PULL_PAGE) break;
       }
@@ -225,9 +233,9 @@ export class SyncEngine {
         if (resolveConflict(local.updated_at, remote.updated_at) === 'takeRemote') {
           apply.push(remote);
           await this.db.runAsync('DELETE FROM sync_queue WHERE table_name = ? AND row_id = ?', [cfg.name, remote.id]);
-          if (remote.updated_at !== local.updated_at) report.conflicts++;
+          if (!sameInstant(remote.updated_at, local.updated_at)) report.conflicts++;
         }
-      } else if (Date.parse(remote.updated_at) >= Date.parse(local.updated_at)) {
+      } else if (Date.parse(remote.updated_at) > Date.parse(local.updated_at)) {
         apply.push(remote);
       }
     }
@@ -320,4 +328,9 @@ export class SyncEngine {
 export async function pendingCount(db: Database): Promise<number> {
   const r = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM sync_queue');
   return r?.n ?? 0;
+}
+
+/** Postgres returns `+00:00` offsets while the device writes `Z`: compare instants, not strings. */
+function sameInstant(a: string, b: string): boolean {
+  return a === b || Date.parse(a) === Date.parse(b);
 }
