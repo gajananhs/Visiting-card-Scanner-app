@@ -32,8 +32,11 @@ async function refreshPending() {
   }
 }
 
+let remindersChanged = false;
+
 /** Rebuilds device-only derived columns after remote rows land. */
 async function onRowsApplied(table: string, ids: string[]) {
+  if (table === 'follow_up_reminders' && ids.length) remindersChanged = true;
   if (table !== 'contacts') return;
   const db = getDatabase();
   for (const id of ids) {
@@ -64,7 +67,13 @@ async function runOnce(): Promise<void> {
       userId,
       onRowsApplied,
     });
+    remindersChanged = false;
     const report = await engine.run();
+    if (remindersChanged) {
+      // Reminders created or completed on another device: schedule / cancel local notifications.
+      const { reconcileReminderNotifications } = await import('@/features/reminders/service');
+      await reconcileReminderNotifications().catch(() => {});
+    }
     const at = new Date().toISOString();
     await setMeta('last_synced_at', at);
     store.patch({

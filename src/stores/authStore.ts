@@ -70,7 +70,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   sendPasswordReset: async (email) => {
     if (!supabase) throw new Error('Cloud sync is not configured for this build.');
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: Linking.createURL('/auth/callback'),
+      redirectTo: Linking.createURL('/auth/callback', { queryParams: { type: 'recovery' } }),
     });
     friendly(error);
   },
