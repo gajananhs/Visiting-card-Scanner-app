@@ -1,0 +1,260 @@
+/**
+ * Lexicons used by the business-card parser. Matching is case-insensitive and
+ * on word boundaries; entries are lowercase.
+ */
+
+export const INDIAN_STATES: { name: string; aliases: string[] }[] = [
+  { name: 'Andhra Pradesh', aliases: ['andhra pradesh', 'a.p.'] },
+  { name: 'Arunachal Pradesh', aliases: ['arunachal pradesh'] },
+  { name: 'Assam', aliases: ['assam'] },
+  { name: 'Bihar', aliases: ['bihar'] },
+  { name: 'Chhattisgarh', aliases: ['chhattisgarh', 'chattisgarh'] },
+  { name: 'Goa', aliases: ['goa'] },
+  { name: 'Gujarat', aliases: ['gujarat', 'gujrat'] },
+  { name: 'Haryana', aliases: ['haryana'] },
+  { name: 'Himachal Pradesh', aliases: ['himachal pradesh', 'h.p.'] },
+  { name: 'Jharkhand', aliases: ['jharkhand'] },
+  { name: 'Karnataka', aliases: ['karnataka'] },
+  { name: 'Kerala', aliases: ['kerala'] },
+  { name: 'Madhya Pradesh', aliases: ['madhya pradesh', 'm.p.'] },
+  { name: 'Maharashtra', aliases: ['maharashtra', 'maharastra'] },
+  { name: 'Manipur', aliases: ['manipur'] },
+  { name: 'Meghalaya', aliases: ['meghalaya'] },
+  { name: 'Mizoram', aliases: ['mizoram'] },
+  { name: 'Nagaland', aliases: ['nagaland'] },
+  { name: 'Odisha', aliases: ['odisha', 'orissa'] },
+  { name: 'Punjab', aliases: ['punjab'] },
+  { name: 'Rajasthan', aliases: ['rajasthan'] },
+  { name: 'Sikkim', aliases: ['sikkim'] },
+  { name: 'Tamil Nadu', aliases: ['tamil nadu', 'tamilnadu', 't.n.'] },
+  { name: 'Telangana', aliases: ['telangana'] },
+  { name: 'Tripura', aliases: ['tripura'] },
+  { name: 'Uttar Pradesh', aliases: ['uttar pradesh', 'u.p.'] },
+  { name: 'Uttarakhand', aliases: ['uttarakhand', 'uttaranchal'] },
+  { name: 'West Bengal', aliases: ['west bengal', 'w.b.'] },
+  { name: 'Andaman and Nicobar Islands', aliases: ['andaman and nicobar', 'andaman & nicobar'] },
+  { name: 'Chandigarh', aliases: ['chandigarh'] },
+  { name: 'Dadra and Nagar Haveli and Daman and Diu', aliases: ['dadra and nagar haveli', 'daman and diu', 'daman & diu'] },
+  { name: 'Delhi', aliases: ['delhi', 'new delhi', 'nct of delhi'] },
+  { name: 'Jammu and Kashmir', aliases: ['jammu and kashmir', 'jammu & kashmir', 'j&k'] },
+  { name: 'Ladakh', aliases: ['ladakh'] },
+  { name: 'Lakshadweep', aliases: ['lakshadweep'] },
+  { name: 'Puducherry', aliases: ['puducherry', 'pondicherry'] },
+];
+
+/** Canonical city name → spellings seen on cards. */
+export const CITIES: Record<string, string[]> = {
+  Bengaluru: ['bengaluru', 'bangalore', 'bengalore'],
+  Mumbai: ['mumbai', 'bombay'],
+  'Navi Mumbai': ['navi mumbai'],
+  Thane: ['thane'],
+  'New Delhi': ['new delhi'],
+  Delhi: ['delhi'],
+  Chennai: ['chennai', 'madras'],
+  Kolkata: ['kolkata', 'calcutta'],
+  Hyderabad: ['hyderabad'],
+  Secunderabad: ['secunderabad'],
+  Pune: ['pune', 'poona'],
+  Ahmedabad: ['ahmedabad', 'amdavad'],
+  Gandhinagar: ['gandhinagar'],
+  Surat: ['surat'],
+  Vadodara: ['vadodara', 'baroda'],
+  Rajkot: ['rajkot'],
+  Gurugram: ['gurugram', 'gurgaon'],
+  Noida: ['noida'],
+  'Greater Noida': ['greater noida'],
+  Ghaziabad: ['ghaziabad'],
+  Faridabad: ['faridabad'],
+  Jaipur: ['jaipur'],
+  Jodhpur: ['jodhpur'],
+  Udaipur: ['udaipur'],
+  Kota: ['kota'],
+  Lucknow: ['lucknow'],
+  Kanpur: ['kanpur'],
+  Agra: ['agra'],
+  Varanasi: ['varanasi', 'banaras'],
+  Prayagraj: ['prayagraj', 'allahabad'],
+  Meerut: ['meerut'],
+  Nagpur: ['nagpur'],
+  Nashik: ['nashik', 'nasik'],
+  Aurangabad: ['aurangabad', 'chhatrapati sambhajinagar'],
+  Kolhapur: ['kolhapur'],
+  Solapur: ['solapur'],
+  Indore: ['indore'],
+  Bhopal: ['bhopal'],
+  Jabalpur: ['jabalpur'],
+  Gwalior: ['gwalior'],
+  Raipur: ['raipur'],
+  Patna: ['patna'],
+  Ranchi: ['ranchi'],
+  Jamshedpur: ['jamshedpur'],
+  Bhubaneswar: ['bhubaneswar', 'bhubaneshwar'],
+  Cuttack: ['cuttack'],
+  Guwahati: ['guwahati', 'gauhati'],
+  Chandigarh: ['chandigarh'],
+  Mohali: ['mohali'],
+  Ludhiana: ['ludhiana'],
+  Amritsar: ['amritsar'],
+  Jalandhar: ['jalandhar'],
+  Dehradun: ['dehradun'],
+  Shimla: ['shimla'],
+  Srinagar: ['srinagar'],
+  Jammu: ['jammu'],
+  Coimbatore: ['coimbatore'],
+  Madurai: ['madurai'],
+  Tiruchirappalli: ['tiruchirappalli', 'trichy'],
+  Salem: ['salem'],
+  Tiruppur: ['tiruppur', 'tirupur'],
+  Erode: ['erode'],
+  Vellore: ['vellore'],
+  Hosur: ['hosur'],
+  Kochi: ['kochi', 'cochin', 'ernakulam'],
+  Thiruvananthapuram: ['thiruvananthapuram', 'trivandrum'],
+  Kozhikode: ['kozhikode', 'calicut'],
+  Thrissur: ['thrissur', 'trichur'],
+  Mysuru: ['mysuru', 'mysore'],
+  Mangaluru: ['mangaluru', 'mangalore'],
+  Hubballi: ['hubballi', 'hubli'],
+  Belagavi: ['belagavi', 'belgaum'],
+  Visakhapatnam: ['visakhapatnam', 'vizag'],
+  Vijayawada: ['vijayawada'],
+  Guntur: ['guntur'],
+  Tirupati: ['tirupati'],
+  Warangal: ['warangal'],
+  Panaji: ['panaji', 'panjim'],
+  Margao: ['margao', 'madgaon'],
+  Puducherry: ['puducherry', 'pondicherry'],
+  Siliguri: ['siliguri'],
+  Howrah: ['howrah'],
+  Durgapur: ['durgapur'],
+  Dhanbad: ['dhanbad'],
+  Silvassa: ['silvassa'],
+  Dubai: ['dubai'],
+  'Abu Dhabi': ['abu dhabi'],
+  Sharjah: ['sharjah'],
+  Singapore: ['singapore'],
+  London: ['london'],
+  'New York': ['new york'],
+  'San Francisco': ['san francisco'],
+  Toronto: ['toronto'],
+  Sydney: ['sydney'],
+};
+
+export const COUNTRIES: Record<string, string[]> = {
+  India: ['india', 'bharat'],
+  'United States': ['usa', 'u.s.a.', 'united states', 'united states of america'],
+  'United Kingdom': ['uk', 'u.k.', 'united kingdom', 'england'],
+  'United Arab Emirates': ['uae', 'u.a.e.', 'united arab emirates'],
+  Singapore: ['singapore'],
+  Australia: ['australia'],
+  Canada: ['canada'],
+  Germany: ['germany'],
+  Japan: ['japan'],
+  'Sri Lanka': ['sri lanka'],
+  Nepal: ['nepal'],
+  Bangladesh: ['bangladesh'],
+  'Saudi Arabia': ['saudi arabia', 'ksa'],
+  Qatar: ['qatar'],
+  Oman: ['oman'],
+};
+
+export const ADDRESS_KEYWORDS = [
+  'road', 'rd', 'street', 'st', 'marg', 'path', 'lane', 'ln', 'nagar', 'nagara', 'floor', 'flr', 'fl', 'building',
+  'bldg', 'plot', 'sector', 'sec', 'phase', 'block', 'cross', 'main', 'layout', 'colony', 'society', 'soc', 'tower',
+  'complex', 'chowk', 'near', 'nr', 'opp', 'opposite', 'behind', 'beside', 'industrial', 'estate', 'area', 'park',
+  'avenue', 'ave', 'suite', 'ste', 'house', 'apartment', 'apartments', 'apt', 'post', 'dist', 'district', 'taluk',
+  'taluka', 'tehsil', 'village', 'highway', 'hwy', 'circle', 'junction', 'bazar', 'bazaar', 'gali', 'mohalla',
+  'sadan', 'bhavan', 'bhawan', 'nivas', 'plaza', 'centre', 'center', 'mall', 'wing', 'unit', 'midc', 'gidc', 'sez',
+  'boulevard', 'blvd', 'drive', 'dr', 'way', 'place', 'pl', 'court', 'ct', 'p.o.', 'po box', 'p.o. box', 'stage',
+  'extension', 'extn', 'enclave', 'vihar', 'puram', 'pet', 'peth', 'halli', 'wadi', 'gaon', 'pur', 'abad', 'ganj',
+  'cantonment', 'cantt', 'market', 'chambers', 'arcade', 'square', 'sq', 'galli', 'galleria', 'heights', 'residency',
+];
+
+/** Words that strongly indicate a job title. */
+export const DESIGNATION_KEYWORDS = [
+  'ceo', 'cto', 'cfo', 'coo', 'cmo', 'cio', 'cso', 'chro', 'cpo', 'md', 'gm', 'agm', 'dgm', 'avp', 'svp', 'evp', 'vp',
+  'founder', 'co-founder', 'cofounder', 'owner', 'proprietor', 'partner', 'chairman', 'chairperson', 'president',
+  'director', 'manager', 'mgr', 'head', 'lead', 'leader', 'executive', 'exec', 'officer', 'engineer', 'developer',
+  'architect', 'designer', 'consultant', 'advisor', 'adviser', 'analyst', 'specialist', 'coordinator', 'associate',
+  'assistant', 'asst', 'intern', 'trainee', 'supervisor', 'administrator', 'admin', 'representative', 'rep',
+  'secretary', 'treasurer', 'accountant', 'auditor', 'advocate', 'lawyer', 'attorney', 'solicitor', 'counsel',
+  'doctor', 'physician', 'surgeon', 'dentist', 'pharmacist', 'nurse', 'professor', 'prof', 'lecturer', 'teacher',
+  'principal', 'dean', 'researcher', 'scientist', 'technician', 'operator', 'agent', 'broker', 'realtor', 'trader',
+  'dealer', 'distributor', 'contractor', 'photographer', 'artist', 'writer', 'editor', 'journalist', 'producer',
+  'strategist', 'marketer', 'recruiter', 'controller', 'evangelist', 'scrum', 'product', 'principal', 'senior',
+  'sr', 'junior', 'jr', 'chief', 'general', 'deputy', 'regional', 'zonal', 'area', 'national', 'territory',
+  'business development', 'bdm', 'bde', 'sales', 'marketing', 'chartered accountant', 'company secretary',
+  'managing', 'vice', 'trustee', 'member', 'convenor', 'patron',
+];
+
+/** Strong title words: a line with one of these is almost certainly a designation. */
+export const STRONG_DESIGNATION = new Set([
+  'ceo', 'cto', 'cfo', 'coo', 'cmo', 'cio', 'founder', 'co-founder', 'cofounder', 'director', 'manager', 'engineer',
+  'developer', 'executive', 'officer', 'consultant', 'president', 'proprietor', 'partner', 'chairman', 'head',
+  'analyst', 'architect', 'designer', 'specialist', 'coordinator', 'advocate', 'accountant', 'professor', 'md', 'gm',
+  'agm', 'dgm', 'vp', 'avp', 'svp', 'owner', 'lead', 'associate', 'advisor', 'lawyer', 'doctor', 'scientist',
+  'administrator', 'supervisor', 'representative', 'strategist', 'recruiter', 'secretary', 'trustee', 'intern',
+]);
+
+export const COMPANY_SUFFIXES = [
+  'pvt ltd', 'pvt. ltd.', 'pvt. ltd', 'private limited', 'pvt limited', 'ltd', 'ltd.', 'limited', 'llp', 'llc',
+  'inc', 'inc.', 'incorporated', 'corp', 'corp.', 'corporation', 'co.', 'company', 'gmbh', 'plc', 'pte ltd',
+  'pte. ltd.', 'fze', 'fzco', 'fz-llc', 'bv', 'sa', 'ag', 'oy', 'ab', 'pty ltd',
+];
+
+export const COMPANY_KEYWORDS = [
+  'technologies', 'technology', 'tech', 'solutions', 'systems', 'industries', 'industry', 'enterprises',
+  'enterprise', 'associates', 'consultants', 'consultancy', 'consulting', 'group', 'infotech', 'infosystems',
+  'software', 'services', 'labs', 'studio', 'studios', 'agency', 'traders', 'trading', 'exports', 'imports',
+  'exim', 'pharma', 'pharmaceuticals', 'healthcare', 'hospital', 'hospitals', 'clinic', 'builders', 'developers',
+  'constructions', 'construction', 'infra', 'infrastructure', 'realty', 'foundation', 'trust', 'bank', 'finance',
+  'financial', 'capital', 'ventures', 'holdings', 'international', 'global', 'india', 'logistics', 'motors',
+  'automobiles', 'electronics', 'electricals', 'engineering', 'engineers', 'chemicals', 'textiles', 'foods',
+  'agro', 'media', 'communications', 'networks', 'digital', 'designs', 'interiors', 'architects', 'university',
+  'college', 'institute', 'school', 'academy', 'society', 'association', 'council', 'ministry', 'department of',
+  'hotels', 'resorts', 'restaurant', 'cafe', 'jewellers', 'jewellery', 'garments', 'fashions', 'creations',
+  'marketing', 'advisory', 'partners', '& co', '& sons', 'and sons', 'brothers', 'bros', 'mills', 'works',
+  'manufacturing', 'manufacturers', 'products', 'packaging', 'plastics', 'polymers', 'steel', 'metals', 'energy',
+  'power', 'solar', 'telecom', 'insurance', 'securities', 'investments', 'properties', 'estates', 'labs',
+];
+
+export const DEPARTMENTS = [
+  'sales', 'marketing', 'finance', 'accounts', 'human resources', 'hr', 'operations', 'it', 'information technology',
+  'engineering', 'r&d', 'research and development', 'research & development', 'procurement', 'purchase',
+  'purchasing', 'admin', 'administration', 'legal', 'compliance', 'customer support', 'customer service',
+  'customer success', 'support', 'quality', 'quality assurance', 'qa', 'production', 'logistics', 'supply chain',
+  'business development', 'strategy', 'design', 'product', 'product management', 'export', 'exports', 'imports',
+  'corporate communications', 'communications', 'public relations', 'pr', 'treasury', 'taxation', 'audit',
+  'security', 'facilities', 'maintenance', 'projects', 'project management', 'innovation', 'analytics',
+  'data science', 'infrastructure', 'networking', 'training', 'learning and development', 'l&d', 'media',
+];
+
+export const FREE_EMAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'yahoo.in', 'ymail.com', 'rediffmail.com', 'rediff.com',
+  'hotmail.com', 'outlook.com', 'live.com', 'live.in', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com',
+  'protonmail.com', 'proton.me', 'zoho.com', 'zohomail.com', 'zohomail.in', 'gmx.com', 'mail.com', 'yandex.com',
+  'inbox.com', 'sify.com', 'vsnl.com', 'vsnl.net', 'indiatimes.com', 'hey.com', 'fastmail.com',
+]);
+
+export const HONORIFICS = [
+  'mr', 'mrs', 'ms', 'miss', 'dr', 'prof', 'er', 'ca', 'cs', 'adv', 'shri', 'sri', 'smt', 'kum', 'capt', 'col',
+  'maj', 'lt', 'gen', 'brig', 'sir', 'dame', 'rev', 'fr', 'hon',
+];
+
+/** Words that rule a line out as a person's name. */
+export const NOT_NAME_WORDS = new Set([
+  'www', 'http', 'https', 'email', 'e-mail', 'mail', 'phone', 'mobile', 'tel', 'fax', 'address', 'office', 'website',
+  'web', 'contact', 'call', 'visit', 'follow', 'us', 'our', 'the', 'and', 'for', 'of', 'with', 'your', 'gstin',
+  'gst', 'pan', 'cin', 'regd', 'registered', 'head', 'branch', 'works', 'factory', 'showroom', 'since',
+]);
+
+export const LABEL_PATTERN =
+  /^(?:mob(?:ile)?|cell(?:ular)?|ph(?:one)?|tel(?:ephone)?|off(?:ice)?|fax|res(?:idence)?|direct|dir|landline|hand ?phone|hp|whats ?app|wa|e-?mail|mail|web(?:site)?|url|addr(?:ess)?|add|toll ?free|board|hq|[mtpofdrewa])\s*(?:no\.?|number|#)?\s*[:.\-–=]+\s*/i;
+
+/** Academic / professional qualifications printed after names on Indian cards. */
+export const DEGREES = [
+  'mbbs', 'md', 'ms', 'mch', 'dm', 'dnb', 'bds', 'mds', 'bams', 'bhms', 'frcs', 'mrcp', 'mrcog', 'facs', 'phd',
+  'ph.d', 'ph.d.', 'mba', 'pgdm', 'bba', 'b.tech', 'm.tech', 'b.e', 'b.e.', 'm.e', 'm.e.', 'be', 'me', 'bsc', 'b.sc',
+  'msc', 'm.sc', 'b.com', 'm.com', 'bcom', 'mcom', 'ba', 'ma', 'llb', 'll.b', 'llm', 'll.m', 'fca', 'aca', 'acs',
+  'fcs', 'cma', 'cfa', 'frm', 'cpa', 'b.arch', 'm.arch', 'b.pharm', 'm.pharm', 'pharm.d', 'mca', 'bca', 'diploma',
+];
