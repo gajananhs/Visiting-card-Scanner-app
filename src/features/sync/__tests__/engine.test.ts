@@ -79,6 +79,8 @@ class FakeFiles implements FileAdapter {
   onDevice = new Set<string>();
   uploads: { bucket: string; path: string; localUri: string }[] = [];
   downloads: { bucket: string; path: string }[] = [];
+  removed: { bucket: string; paths: string[] }[] = [];
+  failRemove = false;
 
   exists(uri: string) {
     return this.onDevice.has(uri);
@@ -94,6 +96,14 @@ class FakeFiles implements FileAdapter {
     const uri = `file:///docs/${name}.${ext}`;
     this.onDevice.add(uri);
     return uri;
+  }
+  pathFromPublicUrl(bucket: string, url: string) {
+    const prefix = `https://cdn.test/${bucket}/`;
+    return url.startsWith(prefix) ? url.slice(prefix.length) : null;
+  }
+  async remove(bucket: string, paths: string[]) {
+    if (this.failRemove) throw new Error('storage down');
+    this.removed.push({ bucket, paths });
   }
 }
 
@@ -131,6 +141,23 @@ async function editLocally(id: string, fullName: string, updatedAt: string) {
     [id, at(-1), at(-1)],
   );
 }
+
+/** Simulates a card edit made on this device at a specific time. */
+async function editCardLocally(id: string, patch: Record<string, string | null>, updatedAt: string) {
+  const sets = Object.keys(patch).map((k) => `${k} = ?`);
+  await db.runAsync(`UPDATE digital_cards SET ${[...sets, 'updated_at = ?'].join(', ')} WHERE id = ?`, [
+    ...Object.values(patch),
+    updatedAt,
+    id,
+  ]);
+  await db.runAsync(
+    `INSERT INTO sync_queue (table_name, row_id, attempts, next_attempt_at, enqueued_at) VALUES ('digital_cards', ?, 0, ?, ?)
+     ON CONFLICT(table_name, row_id) DO UPDATE SET attempts = 0, next_attempt_at = excluded.next_attempt_at`,
+    [id, at(-1), at(-1)],
+  );
+}
+
+const storagePath = (url: unknown) => String(url).replace('https://cdn.test/card-assets/', '');
 
 beforeEach(async () => {
   db = await createMigratedTestDatabase();
@@ -251,6 +278,58 @@ describe('SyncEngine push', () => {
       ['img1'],
     );
     expect(local).toEqual({ storage_path: `${USER}/c1/img1.jpg`, local_uri: 'file:///scan.jpg' });
+  });
+
+  it('deletes the old public card photo once a replacement is pushed, and a removed logo', async () => {
+    await insertRow('digital_cards', { id: 'k1', slug: 'abc', photo_local_uri: 'file:///a.jpg', logo_local_uri: 'file:///logo.png' }, db);
+    files.onDevice.add('file:///a.jpg').add('file:///logo.png').add('file:///b.jpg');
+    await engine().run();
+    const first = remote.get('digital_cards', 'k1')!;
+    expect(first.photo_url).toMatch(new RegExp(`^https://cdn.test/card-assets/${USER}/k1/photo-\\d+\\.jpg$`));
+    expect(files.removed).toEqual([]);
+
+    await editCardLocally('k1', { photo_local_uri: 'file:///b.jpg', photo_url: null, logo_local_uri: null, logo_url: null }, at(-500));
+    const report = await engine().run();
+
+    const second = remote.get('digital_cards', 'k1')!;
+    expect(second.photo_url).not.toBe(first.photo_url);
+    expect(second.logo_url).toBeNull();
+    expect(files.removed).toEqual([{ bucket: 'card-assets', paths: [storagePath(first.photo_url), storagePath(first.logo_url)] }]);
+    expect(report.filesRemoved).toBe(2);
+  });
+
+  it('deletes the public files of a deleted card, but only inside the user folder', async () => {
+    remote.serverWrite('digital_cards', {
+      id: 'k2',
+      slug: 'xyz',
+      photo_url: 'https://cdn.test/card-assets/someone-else/k2/photo-1.jpg',
+      updated_at: at(-120_000),
+    });
+    await insertRow('digital_cards', { id: 'k1', slug: 'abc', photo_local_uri: 'file:///a.jpg' }, db);
+    files.onDevice.add('file:///a.jpg');
+    await engine().run();
+    const photo = remote.get('digital_cards', 'k1')!.photo_url;
+
+    await softDeleteById('digital_cards', 'k1', db);
+    await softDeleteById('digital_cards', 'k2', db);
+    const report = await engine().run();
+
+    expect(report).toMatchObject({ pushed: 2, filesRemoved: 1 });
+    expect(files.removed).toEqual([{ bucket: 'card-assets', paths: [storagePath(photo)] }]);
+  });
+
+  it('still pushes the row when deleting the old file fails', async () => {
+    await insertRow('digital_cards', { id: 'k1', slug: 'abc', photo_local_uri: 'file:///a.jpg' }, db);
+    files.onDevice.add('file:///a.jpg');
+    await engine().run();
+    files.failRemove = true;
+
+    await softDeleteById('digital_cards', 'k1', db);
+    const report = await engine().run();
+
+    expect(report).toMatchObject({ pushed: 1, failed: 0, filesRemoved: 0 });
+    expect(remote.get('digital_cards', 'k1')!.deleted_at).toEqual(expect.any(String));
+    expect(await pendingCount(db)).toBe(0);
   });
 });
 

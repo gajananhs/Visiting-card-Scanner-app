@@ -17,6 +17,10 @@ export interface FileAdapter {
   publicUrl(bucket: string, path: string): string;
   /** Downloads a private object into app storage and returns the local URI. */
   download(bucket: string, path: string, name: string, ext: string): Promise<string>;
+  /** Storage path of an object in `bucket` from its public URL, or null if the URL is not one. */
+  pathFromPublicUrl(bucket: string, url: string): string | null;
+  /** Deletes objects from a bucket. */
+  remove(bucket: string, paths: string[]): Promise<void>;
 }
 
 export class SyncError extends Error {

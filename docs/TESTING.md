@@ -12,7 +12,7 @@ Jest needs **Node 22.13 or newer**: the database tests use Node's built-in `node
 
 ## Unit and integration tests (Jest)
 
-22 suites and 172 tests, all passing on the last commit. They run in Node with the `jest-expo` preset; nothing needs a device.
+22 suites and 175 tests, all passing on the last commit. They run in Node with the `jest-expo` preset; nothing needs a device.
 
 | Area | Suite | Tests | What it covers |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Jest needs **Node 22.13 or newer**: the database tests use Node's built-in `node
 | Reminders, events | `reminders/…/grouping`, `events/…/format` | 4 + 2 | Due-date groups and quick options; event date ranges and lead filters |
 | AI | `ai/__tests__/context.test.ts` | 2 | The assistant context contains only the allowed fields; long notes are cut |
 | Database | `db/__tests__/contactsRepository.test.ts` | 5 | Real schema in SQLite: create plus sync queue, accent- and case-insensitive search including tags, case-insensitive tag reuse, delete cascade, merging duplicates |
-| Sync | `sync/__tests__/engine.test.ts` | 12 | The full engine against SQLite and an in-memory Supabase with a server clock: push, claim, soft delete, both conflict directions, backoff, image upload, pull cursor, overlap window, paging, file download |
+| Sync | `sync/__tests__/engine.test.ts` | 15 | The full engine against SQLite and an in-memory Supabase with a server clock: push, claim, soft delete, both conflict directions, backoff, image upload, removing replaced or deleted public card files (only in the user's folder, never failing the push), pull cursor, overlap window, paging, file download |
 | Accounts | `account/__tests__/ownership.test.ts` | 2 | Detecting and removing another account's rows on a shared phone |
 
 `src/test-utils/sqlite.ts` gives tests a real, migrated SQLite database (`createMigratedTestDatabase()`) with the same `Database` contract as expo-sqlite. Repository and sync tests therefore run the production SQL, not mocks.

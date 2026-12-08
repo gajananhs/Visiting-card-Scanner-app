@@ -35,7 +35,8 @@ Automatic triggers respect **Settings → Sync → Auto sync**.
    1. Upload files the rows reference: card images and voice notes to private buckets as `<uid>/<contact>/<row>.<ext>`; card photos and logos to the public bucket, with a versioned name so caches refresh.
    2. Fetch the server copies of the batch and resolve conflicts (below).
    3. Upsert the rows that win. Device-only columns (`search_text`, local file paths, `notification_id`, `view_count`) are never sent.
-   4. Clear the queue entries, unless the row was edited again during the push.
+   4. Delete public files the server row no longer points to: a card photo or logo that was replaced or removed, or the files of a deleted card. Anyone with a public URL can open it, so old files shouldn't stay reachable. This is best effort, and only inside the user's own folder.
+   5. Clear the queue entries, unless the row was edited again during the push.
 4. **Pull**, table by table: fetch rows whose `server_updated_at` is after the saved cursor, 500 at a time, and merge them.
    - The first page re-reads a 15-second window before the cursor, because a transaction that committed late can carry a slightly older server timestamp. Re-reading is harmless: unchanged rows are skipped.
    - The cursor is stored per user and per table in `app_meta`, and it only moves forward.
@@ -62,6 +63,7 @@ The policy is whole-row, not per field: if two devices edit different fields of 
 - If a batch fails (network, server error), each entry is retried with exponential backoff: 10 s, 20 s, 40 s … up to 30 minutes. `last_error` is kept on the queue entry, and the UI shows "N changes will be retried automatically".
 - If the engine stops mid-run, the next run picks up where it left off. Nothing is marked done until the server has accepted it.
 - A file that can't be uploaded keeps its row in the queue. Downloads are best effort and retried on the next run.
+- Private files (card scans, voice notes) of deleted contacts stay in storage, readable only by their owner, until the account is deleted. A public file that fails to delete is not retried.
 
 ## Server guarantees
 
@@ -82,4 +84,4 @@ If a *different* account signs in while the previous account's rows are still on
 
 ## Tests
 
-`src/features/sync/__tests__/engine.test.ts` runs the engine against the real SQLite schema (`node:sqlite`) and an in-memory Supabase stand-in with a server clock. It covers push, claim, soft deletes, both conflict directions, backoff and retry, file upload and download, pull paging and the overlap window. See [TESTING.md](TESTING.md).
+`src/features/sync/__tests__/engine.test.ts` runs the engine against the real SQLite schema (`node:sqlite`) and an in-memory Supabase stand-in with a server clock. It covers push, claim, soft deletes, both conflict directions, backoff and retry, file upload and download, removing replaced public files, pull paging and the overlap window. See [TESTING.md](TESTING.md).

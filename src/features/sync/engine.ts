@@ -13,6 +13,8 @@ export interface SyncReport {
   failed: number;
   filesUploaded: number;
   filesDownloaded: number;
+  /** Public files deleted because no row references them any more. */
+  filesRemoved: number;
 }
 
 export interface SyncEngineOptions {
@@ -67,7 +69,7 @@ export class SyncEngine {
   }
 
   async run(): Promise<SyncReport> {
-    const report: SyncReport = { pushed: 0, pulled: 0, conflicts: 0, failed: 0, filesUploaded: 0, filesDownloaded: 0 };
+    const report: SyncReport = { pushed: 0, pulled: 0, conflicts: 0, failed: 0, filesUploaded: 0, filesDownloaded: 0, filesRemoved: 0 };
     await this.claimLocalRows();
     await this.push(report);
     await this.pull(report);
@@ -146,6 +148,7 @@ export class SyncEngine {
       if (toPush.length) await this.remote.upsert(cfg.name, toPush);
       if (takeRemote.length) await this.applyRemoteRows(cfg, takeRemote);
       report.pushed += toPush.length;
+      report.filesRemoved += await this.removeStalePublicFiles(cfg, toPush, remoteById);
 
       // 3. Clear queue entries that were not re-enqueued meanwhile.
       for (const item of items) {
@@ -165,6 +168,43 @@ export class SyncEngine {
       report.failed += items.length;
       return false;
     }
+  }
+
+  /**
+   * Public files (card photo and logo) can be fetched by anyone who has the
+   * URL. Once the server row no longer points at the file it used to (the
+   * photo was replaced or removed, or the card was deleted), the old object is
+   * deleted so it stops being reachable. Best effort: a failure only leaves an
+   * unreferenced file behind, so it never fails the batch. Private files are
+   * readable only by their owner and are removed with the account.
+   */
+  private async removeStalePublicFiles(cfg: TableConfig, pushed: RemoteRow[], before: Map<string, RemoteRow>): Promise<number> {
+    const publicFiles = cfg.files.filter((f) => f.store === 'publicUrl');
+    if (!publicFiles.length) return 0;
+    const stale = new Map<string, string[]>();
+    for (const row of pushed) {
+      const previous = before.get(row.id);
+      if (!previous) continue;
+      for (const f of publicFiles) {
+        const oldUrl = previous[f.remote];
+        const newUrl = row.deleted_at ? null : row[f.remote];
+        if (typeof oldUrl !== 'string' || !oldUrl || oldUrl === newUrl) continue;
+        const path = this.files.pathFromPublicUrl(f.bucket, oldUrl);
+        // Only ever touch this user's own folder.
+        if (!path || !path.startsWith(`${this.userId}/`)) continue;
+        stale.set(f.bucket, [...(stale.get(f.bucket) ?? []), path]);
+      }
+    }
+    let removed = 0;
+    for (const [bucket, paths] of stale) {
+      try {
+        await this.files.remove(bucket, paths);
+        removed += paths.length;
+      } catch {
+        // Leave it; the file is no longer referenced by any row.
+      }
+    }
+    return removed;
   }
 
   private async uploadFiles(cfg: TableConfig, row: LocalRow): Promise<number> {

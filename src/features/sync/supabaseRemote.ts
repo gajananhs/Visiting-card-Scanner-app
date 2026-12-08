@@ -50,5 +50,21 @@ export function createSupabaseFiles(client: SupabaseClient): FileAdapter {
       if (error || !data?.signedUrl) throw new SyncError(`Download failed: ${error?.message ?? 'no URL'}`);
       return downloadTo(data.signedUrl, bucket === 'voice-notes' ? 'audio' : 'cards', name, ext);
     },
+    pathFromPublicUrl(bucket, url) {
+      // storage-js builds public URLs as encodeURI(`<storage>/object/public/<bucket>/<path>`).
+      const marker = `/object/public/${bucket}/`;
+      const at = url.indexOf(marker);
+      if (at < 0) return null;
+      try {
+        return decodeURI(url.slice(at + marker.length).split('?')[0]) || null;
+      } catch {
+        return null;
+      }
+    },
+    async remove(bucket, paths) {
+      if (!paths.length) return;
+      const { error } = await client.storage.from(bucket).remove(paths);
+      if (error) throw new SyncError(`Remove failed: ${error.message}`);
+    },
   };
 }

@@ -38,7 +38,7 @@ Checks:
 ```bash
 npm run typecheck   # tsc --noEmit
 npm run lint        # expo lint
-npm test            # jest (22 suites, 172 tests)
+npm test            # jest (22 suites, 175 tests)
 ```
 
 ## Documentation
