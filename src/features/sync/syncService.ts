@@ -5,8 +5,11 @@ import { getDatabase } from '@/db/client';
 import { subscribeToChanges } from '@/db/events';
 import { contactToRow, getContact } from '@/db/repositories/contacts';
 import { getMeta, setMeta } from '@/db/repositories/meta';
+import { hasForeignData, removeForeignData } from '@/features/account/ownership';
 import { draftFromContact } from '@/features/contacts/draft';
+import { deleteFileQuietly } from '@/services/files';
 import { getCurrentUserId, useAuthStore } from '@/stores/authStore';
+import { confirm } from '@/stores/dialogStore';
 import { getSettings } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 import { supabase } from '@/services/supabase/client';
@@ -46,10 +49,47 @@ async function onRowsApplied(table: string, ids: string[]) {
   }
 }
 
+let ownershipCheck: Promise<boolean> | null = null;
+
+/**
+ * Never mixes accounts: if this phone still holds data from an account that
+ * signed out, the new account must remove it before anything syncs. Otherwise
+ * the old rows would be shown to, and uploaded into, the new account.
+ */
+function ensureDeviceOwnership(userId: string): Promise<boolean> {
+  ownershipCheck ??= (async () => {
+    if (!(await hasForeignData(userId))) return true;
+    const remove = await confirm({
+      title: 'Data from another account',
+      message:
+        'This phone still has contacts and cards from an account that signed out here. They are backed up in that account, except changes that had not synced yet. Remove them from this phone to continue with your account?',
+      confirmLabel: 'Remove and continue',
+      cancelLabel: 'Sign out',
+      destructive: true,
+    });
+    if (!remove) {
+      await useAuthStore.getState().signOut();
+      return false;
+    }
+    const files = await removeForeignData(userId);
+    files.forEach((uri) => deleteFileQuietly(uri));
+    const { reconcileReminderNotifications } = await import('@/features/reminders/service');
+    await reconcileReminderNotifications().catch(() => {});
+    return true;
+  })().finally(() => {
+    ownershipCheck = null;
+  });
+  return ownershipCheck;
+}
+
 async function runOnce(): Promise<void> {
   const store = useSyncStore.getState();
   const userId = getCurrentUserId();
   if (!supabase || !userId) {
+    store.patch({ state: 'disabled' });
+    return;
+  }
+  if (!(await ensureDeviceOwnership(userId))) {
     store.patch({ state: 'disabled' });
     return;
   }

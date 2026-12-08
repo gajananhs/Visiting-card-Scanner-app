@@ -29,11 +29,14 @@ import {
   ScreenHeader,
   Text,
 } from '@/components/ui';
+import { wipeLocalData } from '@/features/account';
+import { requestSync } from '@/features/sync/syncService';
 import { useDisplayName } from '@/hooks/useDisplayName';
 import { relativeTime } from '@/lib/dates';
 import { isSupabaseConfigured } from '@/services/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
-import { confirm } from '@/stores/dialogStore';
+import { actionSheet, confirm } from '@/stores/dialogStore';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 import { toast } from '@/stores/toastStore';
 import { useTheme } from '@/theme';
@@ -49,14 +52,46 @@ export default function ProfileScreen() {
   const sync = useSyncStore();
 
   const onSignOut = async () => {
-    const ok = await confirm({
-      title: 'Sign out?',
-      message: 'Your contacts stay on this phone. Changes made while signed out sync after you sign in again.',
-      confirmLabel: 'Sign out',
+    const choice = await actionSheet({
+      title: 'Sign out',
+      options: [
+        {
+          value: 'keep',
+          label: 'Sign out, keep data on this phone',
+          description: 'For your own phone. Changes sync when you sign in again.',
+        },
+        {
+          value: 'remove',
+          label: 'Sign out and remove data from this phone',
+          description: 'For a shared or old phone. Everything stays in your account.',
+          destructive: true,
+        },
+      ],
     });
-    if (!ok) return;
+    if (choice === 'keep') {
+      await signOut();
+      toast.info('Signed out');
+      return;
+    }
+    if (choice !== 'remove') return;
+
+    // Upload what we can first, so removing local data loses nothing that could be saved.
+    await requestSync();
+    const unsynced = useSyncStore.getState().pending;
+    if (unsynced > 0) {
+      const ok = await confirm({
+        title: `${unsynced} change${unsynced === 1 ? '' : 's'} not backed up`,
+        message: "These changes couldn't be uploaded (you may be offline) and will be lost if you remove the data now.",
+        confirmLabel: 'Remove anyway',
+        cancelLabel: 'Keep data',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     await signOut();
-    toast.info('Signed out');
+    await wipeLocalData();
+    useSettingsStore.getState().reset();
+    toast.info('Signed out and removed data from this phone');
   };
 
   const syncSubtitle =
