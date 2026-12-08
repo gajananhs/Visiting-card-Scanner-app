@@ -59,7 +59,8 @@ export default function CameraScreen() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [askBack, setAskBack] = useState(false);
-  const [eventName, setEventName] = useState<string | null>(null);
+  const [eventInfo, setEventInfo] = useState<{ id: string; name: string | null } | null>(null);
+  const eventName = eventId && eventInfo?.id === eventId ? eventInfo.name : null;
   const qrHandled = useRef(false);
 
   const side = pages.some((p) => p.side === 'front') ? 'back' : 'front';
@@ -69,11 +70,11 @@ export default function CameraScreen() {
   const autoScanAvailable = isDocumentScannerAvailable();
 
   useEffect(() => {
-    if (!eventId) return setEventName(null);
+    if (!eventId) return;
     eventsRepo
       .getEvent(eventId)
-      .then((e) => setEventName(e?.name ?? null))
-      .catch(() => setEventName(null));
+      .then((e) => setEventInfo({ id: eventId, name: e?.name ?? null }))
+      .catch(() => setEventInfo({ id: eventId, name: null }));
   }, [eventId]);
 
   useEffect(() => {

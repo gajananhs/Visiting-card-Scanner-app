@@ -8,7 +8,7 @@ import {
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -30,15 +30,11 @@ export const unstable_settings = {
   initialRouteName: '(tabs)',
 };
 
+const subscribeToHydration = (onChange: () => void) => useSettingsStore.persist.onFinishHydration(onChange);
+const isHydrated = () => useSettingsStore.persist.hasHydrated();
+
 function useSettingsHydrated(): boolean {
-  const [hydrated, setHydrated] = useState(() => useSettingsStore.persist.hasHydrated());
-  useEffect(() => {
-    if (hydrated) return;
-    const unsub = useSettingsStore.persist.onFinishHydration(() => setHydrated(true));
-    if (useSettingsStore.persist.hasHydrated()) setHydrated(true);
-    return unsub;
-  }, [hydrated]);
-  return hydrated;
+  return useSyncExternalStore(subscribeToHydration, isHydrated);
 }
 
 export default function RootLayout() {

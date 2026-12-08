@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { BellRing, QrCode, ScanLine, ShieldCheck, type LucideIcon } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, StyleSheet, View, useWindowDimensions, type ListViewToken } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -52,9 +52,10 @@ export default function Onboarding() {
   const [name, setName] = useState('');
   const listRef = useRef<FlatList<Slide>>(null);
 
-  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+  // Must keep the same identity across renders (FlatList requirement).
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     if (viewableItems[0]?.index != null) setIndex(viewableItems[0].index);
-  }).current;
+  }, []);
 
   const next = () => {
     if (index < SLIDES.length - 1) listRef.current?.scrollToIndex({ index: index + 1, animated: true });

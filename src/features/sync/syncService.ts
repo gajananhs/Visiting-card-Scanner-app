@@ -3,8 +3,7 @@ import { AppState } from 'react-native';
 
 import { getDatabase } from '@/db/client';
 import { subscribeToChanges } from '@/db/events';
-import { contactToRow } from '@/db/repositories/contacts';
-import { getContact } from '@/db/repositories/contacts';
+import { contactToRow, getContact } from '@/db/repositories/contacts';
 import { getMeta, setMeta } from '@/db/repositories/meta';
 import { draftFromContact } from '@/features/contacts/draft';
 import { getCurrentUserId, useAuthStore } from '@/stores/authStore';

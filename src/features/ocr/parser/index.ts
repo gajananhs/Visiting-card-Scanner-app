@@ -1,10 +1,9 @@
 import type { CountryCode } from 'libphonenumber-js';
 
 import { extractAddress, scoreAddressLine } from './address';
-import { FREE_EMAIL_DOMAINS } from './dictionaries';
+import { FREE_EMAIL_DOMAINS, LABEL_PATTERN } from './dictionaries';
 import { extractEntities } from './entities';
 import { dedupePhones, extractEmails, extractPhones, extractTaxIds, extractWeb } from './contactPoints';
-import { LABEL_PATTERN } from './dictionaries';
 import { segmentsOf, toLines } from './normalize';
 import type { Line, OcrDocument, ParsedCard, ScoredEmail, ScoredPhone, ScoredSocial, ScoredWebsite } from './types';
 

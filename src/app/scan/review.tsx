@@ -305,7 +305,7 @@ export default function ReviewScreen() {
                 <AlertTriangle size={18} color={theme.colors.warning} />
                 <View style={styles.flex}>
                   <Text variant="subhead" weight="semibold">
-                    Couldn't read the text automatically
+                    Couldn’t read the text automatically
                   </Text>
                   <Text variant="footnote" color="textSecondary">
                     {error ?? 'Try rotating or retaking the photo.'} You can also type the details below.

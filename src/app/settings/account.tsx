@@ -106,7 +106,7 @@ export default function AccountSettings() {
         </>
       ) : (
         <Text variant="footnote" color="textSecondary" style={styles.group}>
-          You're using Tessera without an account. Your name is stored only on this phone.
+          You’re using Tessera without an account. Your name is stored only on this phone.
         </Text>
       )}
     </Screen>

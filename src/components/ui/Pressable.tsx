@@ -39,11 +39,11 @@ export function ScalePressable({
       {...rest}
       disabled={disabled}
       onPressIn={(e) => {
-        scale.value = withTiming(scaleTo, { duration: motion.fast });
+        scale.set(withTiming(scaleTo, { duration: motion.fast }));
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        scale.value = withSpring(1, motion.spring);
+        scale.set(withSpring(1, motion.spring));
         onPressOut?.(e);
       }}
       onPress={(e) => {

@@ -21,22 +21,18 @@ export default function AuthCallback() {
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Problems visible from the link itself are derived, not stored.
+  const linkError = !supabase
+    ? 'Cloud sync is not configured for this build.'
+    : params.error_description
+      ? params.error_description
+      : !params.code
+        ? 'This link is incomplete or has already been used.'
+        : null;
+  const view = linkError ? 'error' : state;
+
   useEffect(() => {
-    if (!supabase) {
-      setState('error');
-      setMessage('Cloud sync is not configured for this build.');
-      return;
-    }
-    if (params.error_description) {
-      setState('error');
-      setMessage(params.error_description);
-      return;
-    }
-    if (!params.code) {
-      setState('error');
-      setMessage('This link is incomplete or has already been used.');
-      return;
-    }
+    if (linkError || !supabase || !params.code) return;
     supabase.auth
       .exchangeCodeForSession(params.code)
       .then(({ error }) => {
@@ -51,7 +47,7 @@ export default function AuthCallback() {
         setState('error');
         setMessage('This link has expired. Request a new one from the sign-in screen.');
       });
-  }, [params.code, params.type, params.error_description]);
+  }, [linkError, params.code, params.type]);
 
   const savePassword = async () => {
     if (!supabase || password.length < 8) return;
@@ -65,14 +61,14 @@ export default function AuthCallback() {
 
   return (
     <Screen keyboard header={<ScreenHeader variant="inline" back="close" onBack={() => router.replace('/')} title="Account" />}>
-      {state === 'working' ? (
+      {view === 'working' ? (
         <View style={styles.center}>
           <ActivityIndicator color={theme.colors.accent} />
           <Text variant="subhead" color="textSecondary">
             Signing you in…
           </Text>
         </View>
-      ) : state === 'recovery' ? (
+      ) : view === 'recovery' ? (
         <View style={styles.form}>
           <EmptyState compact icon={KeyRound} title="Choose a new password" />
           <TextField
@@ -90,7 +86,7 @@ export default function AuthCallback() {
         <EmptyState
           icon={TriangleAlert}
           title="That link didn't work"
-          message={message ?? undefined}
+          message={linkError ?? message ?? undefined}
           actionLabel="Go to sign in"
           onAction={() => router.replace('/auth/sign-in')}
         />

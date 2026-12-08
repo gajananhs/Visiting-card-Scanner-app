@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { subscribeToChanges } from '@/db/events';
 import type { TableName } from '@/db/types';
@@ -19,8 +19,19 @@ export function useLiveQuery<T>(fetcher: () => Promise<T>, deps: unknown[], tabl
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const fetchRef = useRef(fetcher);
-  fetchRef.current = fetcher;
   const seq = useRef(0);
+
+  // Show the loading state again when the query inputs change (adjusting state during render).
+  const [prevDeps, setPrevDeps] = useState(deps);
+  if (!sameDeps(prevDeps, deps)) {
+    setPrevDeps(deps);
+    setLoading(true);
+  }
+
+  // Always call the latest fetcher; runs before the effects below.
+  useLayoutEffect(() => {
+    fetchRef.current = fetcher;
+  });
 
   const run = useCallback(async () => {
     const id = ++seq.current;
@@ -38,7 +49,6 @@ export function useLiveQuery<T>(fetcher: () => Promise<T>, deps: unknown[], tabl
   }, []);
 
   useEffect(() => {
-    setLoading(true);
     void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
@@ -57,4 +67,8 @@ export function useLiveQuery<T>(fetcher: () => Promise<T>, deps: unknown[], tabl
   }, [tableKey, run]);
 
   return { data, loading, error, refresh: run };
+}
+
+function sameDeps(a: unknown[], b: unknown[]): boolean {
+  return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 }

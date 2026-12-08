@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { router } from 'expo-router';
 import { CloudOff, Lock, Mail, User } from 'lucide-react-native';
 import { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
@@ -38,11 +38,11 @@ export default function SignIn() {
   const localName = useSettingsStore((s) => s.localDisplayName);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  const { control, handleSubmit, watch, setValue, getValues, formState, setError } = useForm<Form>({
+  const { control, handleSubmit, setValue, getValues, formState, setError } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: { mode: 'signIn', name: localName, email: '', password: '' },
   });
-  const mode = watch('mode');
+  const mode = useWatch({ control, name: 'mode' });
 
   const submit = handleSubmit(async (v) => {
     try {

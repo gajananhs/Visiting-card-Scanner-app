@@ -19,20 +19,26 @@ export interface BottomSheetProps {
 export function BottomSheet({ visible, onClose, title, subtitle, children }: BottomSheetProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const [mounted, setMounted] = useState(visible);
+  // Stay mounted while the close animation runs.
+  const [closing, setClosing] = useState(false);
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    setClosing(!visible);
+  }
+  const mounted = visible || closing;
   const progress = useSharedValue(0);
 
   useEffect(() => {
     if (visible) {
-      setMounted(true);
-      progress.value = withSpring(1, { damping: 22, stiffness: 260 });
-    } else if (mounted) {
-      progress.value = withTiming(0, { duration: 180, easing: Easing.in(Easing.quad) });
-      const t = setTimeout(() => setMounted(false), 190);
-      return () => clearTimeout(t);
+      progress.set(withSpring(1, { damping: 22, stiffness: 260 }));
+      return undefined;
     }
-    return undefined;
-  }, [visible, mounted, progress]);
+    if (!closing) return undefined;
+    progress.set(withTiming(0, { duration: 180, easing: Easing.in(Easing.quad) }));
+    const t = setTimeout(() => setClosing(false), 190);
+    return () => clearTimeout(t);
+  }, [visible, closing, progress]);
 
   const backdrop = useAnimatedStyle(() => ({ opacity: progress.value }));
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.value) * 420 }] }));
