@@ -1,0 +1,11 @@
+export * from './client';
+export * from './events';
+export * from './types';
+export * as contactsRepo from './repositories/contacts';
+export * as tagsRepo from './repositories/tags';
+export * as imagesRepo from './repositories/images';
+export * as notesRepo from './repositories/notes';
+export * as remindersRepo from './repositories/reminders';
+export * as eventsRepo from './repositories/events';
+export * as cardsRepo from './repositories/cards';
+export * as metaRepo from './repositories/meta';

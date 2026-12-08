@@ -1,0 +1,116 @@
+import type {
+  CardFieldKey,
+  CardFields,
+  CardKind,
+  CardTemplateId,
+  CardTheme,
+  CardVisibility,
+  DigitalCard,
+} from '@/types/models';
+
+export const emptyCardFields = (): CardFields => ({
+  fullName: '',
+  designation: '',
+  company: '',
+  phone: '',
+  whatsapp: '',
+  email: '',
+  website: '',
+  address: '',
+  linkedin: '',
+  instagram: '',
+  facebook: '',
+  twitter: '',
+  bio: '',
+  links: [],
+});
+
+export const defaultCardTheme = (): CardTheme => ({
+  templateId: 'minimal',
+  accentColor: '#0D8A72',
+  font: 'sans',
+  align: 'left',
+  dark: false,
+});
+
+/**
+ * Privacy-first defaults: contact channels are public, but the postal address
+ * and WhatsApp number stay private until the user opts in.
+ */
+export const defaultVisibility = (): CardVisibility => ({
+  fullName: true,
+  designation: true,
+  company: true,
+  phone: true,
+  whatsapp: false,
+  email: true,
+  website: true,
+  address: false,
+  linkedin: true,
+  instagram: true,
+  facebook: true,
+  twitter: true,
+  bio: true,
+  links: true,
+  photo: true,
+  logo: true,
+});
+
+export const cardDefaults = () => ({
+  theme: defaultCardTheme(),
+  fields: emptyCardFields(),
+  visibility: defaultVisibility(),
+});
+
+export const CARD_KINDS: { kind: CardKind; label: string; description: string; template: CardTemplateId }[] = [
+  { kind: 'personal', label: 'Personal', description: 'Your own contact details', template: 'minimal' },
+  { kind: 'company', label: 'Company', description: 'Branded with your company logo', template: 'executive' },
+  { kind: 'freelance', label: 'Freelance', description: 'Showcase your work and links', template: 'studio' },
+];
+
+export interface TemplateMeta {
+  id: CardTemplateId;
+  name: string;
+  description: string;
+}
+
+export const TEMPLATES: TemplateMeta[] = [
+  { id: 'minimal', name: 'Minimal', description: 'Clean white card with an accent rule' },
+  { id: 'executive', name: 'Executive', description: 'Dark, understated and formal' },
+  { id: 'split', name: 'Split', description: 'Colour panel with photo' },
+  { id: 'studio', name: 'Studio', description: 'Large photo header for creatives' },
+  { id: 'classic', name: 'Classic', description: 'Centred, logo-first layout' },
+];
+
+export const FIELD_LABELS: Record<CardFieldKey, string> = {
+  fullName: 'Full name',
+  designation: 'Designation',
+  company: 'Company',
+  phone: 'Phone',
+  whatsapp: 'WhatsApp',
+  email: 'Email',
+  website: 'Website',
+  address: 'Address',
+  linkedin: 'LinkedIn',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  twitter: 'X (Twitter)',
+  bio: 'About',
+  links: 'Other links',
+  photo: 'Profile photo',
+  logo: 'Company logo',
+};
+
+/** Returns a copy of the card's fields with private fields blanked out. */
+export function publicFields(card: Pick<DigitalCard, 'fields' | 'visibility'>): CardFields {
+  const out = emptyCardFields();
+  (Object.keys(out) as (keyof CardFields)[]).forEach((key) => {
+    if (!card.visibility[key]) return;
+    (out as unknown as Record<string, unknown>)[key] = card.fields[key];
+  });
+  return out;
+}
+
+export function cardDisplayName(card: Pick<DigitalCard, 'fields' | 'label'>): string {
+  return card.fields.fullName || card.label || 'My card';
+}
