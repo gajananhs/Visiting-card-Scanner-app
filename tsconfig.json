@@ -4,6 +4,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": false,
     "noFallthroughCasesInSwitch": true,
+    "types": ["jest", "node"],
     "paths": {
       "@/*": ["./src/*"]
     }
