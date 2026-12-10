@@ -120,6 +120,18 @@ export default function EventDetailScreen() {
     router.push('/scan/camera');
   };
 
+
+  const addVisitor = async () => {
+    const choice = await actionSheet({
+      title: 'Add a visitor',
+      options: [
+        { label: 'Enter details manually', value: 'manual', description: 'For someone without a card' },
+        { label: 'Choose existing contacts', value: 'existing' },
+      ],
+    });
+    if (choice === 'manual') router.push({ pathname: '/contact/new', params: { eventId: id } });
+    else if (choice === 'existing') setPickerOpen(true);
+  };
   const rate = async (c: ContactListItem) => {
     const choice = await actionSheet({
       title: `Priority for ${displayName(c)}`,
@@ -343,7 +355,7 @@ export default function EventDetailScreen() {
                   />
                 ) : null}
                 {!selecting ? (
-                  <Button label="Add existing" icon={UserPlus} size="sm" variant="ghost" onPress={() => setPickerOpen(true)} />
+                  <Button label="Add" icon={UserPlus} size="sm" variant="ghost" onPress={() => void addVisitor()} />
                 ) : null}
               </View>
             </View>

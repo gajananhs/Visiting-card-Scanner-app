@@ -2,8 +2,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Screen, ScreenHeader, Text } from '@/components/ui';
-import { contactsRepo, notesRepo } from '@/db';
+import { Button, Card, Screen, ScreenHeader, Text, ToggleRow } from '@/components/ui';
+import { contactsRepo, eventsRepo, notesRepo } from '@/db';
+import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { emptyDraft } from '@/features/contacts/draft';
 import { ContactDraftEditor } from '@/features/contacts/components/ContactDraftEditor';
 import { isDirty, MODAL_EDGES, prepareDraft } from '@/features/contacts/hooks';
@@ -12,6 +13,7 @@ import { findDuplicates, isStrongMatch } from '@/features/duplicates';
 import { haptics } from '@/lib/haptics';
 import { displayName } from '@/lib/strings';
 import { actionSheet, confirm } from '@/stores/dialogStore';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { toast } from '@/stores/toastStore';
 import type { ContactDraft, ContactSource } from '@/types/models';
 
@@ -33,7 +35,16 @@ const SOURCE_SUMMARY: Partial<Record<ContactSource, string>> = {
 };
 
 export default function NewContactScreen() {
-  const params = useLocalSearchParams<{ prefill?: string }>();
+  const params = useLocalSearchParams<{ prefill?: string; eventId?: string }>();
+  const activeEventId = useSettingsStore((s) => s.activeEventId);
+  // Opened from an event screen, or while event mode is on: offer to add the visitor there.
+  const eventId = params.eventId ?? activeEventId;
+  const { data: event } = useLiveQuery(
+    () => (eventId ? eventsRepo.getEvent(eventId) : Promise.resolve(null)),
+    [eventId],
+    ['networking_events'],
+  );
+  const [addToEvent, setAddToEvent] = useState(true);
   const initial = useMemo(() => {
     const prefill = parsePrefill(params.prefill);
     return emptyDraft({
@@ -71,6 +82,7 @@ export default function NewContactScreen() {
   const create = async (d: ContactDraft) => {
     const created = await contactsRepo.createContact(d);
     await notesRepo.logInteraction(created.id, 'created', SOURCE_SUMMARY[d.source] ?? 'Contact added');
+    if (event && addToEvent) await eventsRepo.addContactToEvent(event.id, created.id);
     return created;
   };
 
@@ -134,6 +146,16 @@ export default function NewContactScreen() {
           </Text>
         </View>
       ) : null}
+      {event ? (
+        <Card style={styles.event}>
+          <ToggleRow
+            title={`Add to ${event.name}`}
+            subtitle="Counts as a visitor captured at this event"
+            value={addToEvent}
+            onValueChange={setAddToEvent}
+          />
+        </Card>
+      ) : null}
       <ContactDraftEditor value={draft} onChange={update} errors={errors} autoFocusName={!fromQr && !draft.fullName} />
     </Screen>
   );
@@ -141,4 +163,5 @@ export default function NewContactScreen() {
 
 const styles = StyleSheet.create({
   banner: { paddingBottom: 16 },
+  event: { marginBottom: 16, paddingVertical: 0 },
 });
