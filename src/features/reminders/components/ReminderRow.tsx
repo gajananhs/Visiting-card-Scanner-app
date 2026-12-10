@@ -1,9 +1,11 @@
-import { Check } from 'lucide-react-native';
+import { Check, Repeat } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ScalePressable, Text } from '@/components/ui';
 import { dueLabel, formatDateTime } from '@/lib/dates';
 import { useTheme } from '@/theme';
+
+import { RECURRENCE_LABELS } from '../recurrence';
 import type { FollowUpReminder } from '@/types/models';
 
 export interface ReminderRowProps {
@@ -29,7 +31,7 @@ export function ReminderRow({ reminder: r, onPress, onLongPress, onToggle, hideC
       onLongPress={onLongPress}
       delayLongPress={350}
       accessibilityRole="button"
-      accessibilityLabel={`${r.title}${who && !hideContact ? `, ${who}` : ''}, ${meta}`}
+      accessibilityLabel={`${r.title}${who && !hideContact ? `, ${who}` : ''}, ${meta}${r.recurrence !== 'none' ? `, repeats ${RECURRENCE_LABELS[r.recurrence].toLowerCase()}` : ''}`}
       accessibilityHint="Long press for snooze and more options"
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? c.surfacePressed : 'transparent' }]}
     >
@@ -71,6 +73,14 @@ export function ReminderRow({ reminder: r, onPress, onLongPress, onToggle, hideC
             {r.notes}
           </Text>
         ) : null}
+        {r.recurrence !== 'none' && !done ? (
+          <View style={styles.repeat}>
+            <Repeat size={12} color={c.textTertiary} />
+            <Text variant="caption" color="textTertiary">
+              {RECURRENCE_LABELS[r.recurrence]}
+            </Text>
+          </View>
+        ) : null}
       </View>
       <Text
         variant="caption"
@@ -98,5 +108,6 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1, gap: 2 },
   strike: { textDecorationLine: 'line-through' },
+  repeat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   due: { maxWidth: 110, textAlign: 'right', marginTop: 2 },
 });

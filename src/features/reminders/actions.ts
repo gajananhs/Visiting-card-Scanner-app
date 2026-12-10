@@ -12,12 +12,15 @@ import { completeFollowUp, removeFollowUp, reopenFollowUp, snoozeFollowUp, snooz
 /** Completes a follow-up with haptic feedback and an Undo toast. */
 export async function completeWithUndo(reminder: Pick<FollowUpReminder, 'id' | 'title'>) {
   haptics.success();
-  await completeFollowUp(reminder.id);
+  const nextId = await completeFollowUp(reminder.id);
   useToastStore.getState().show({
-    message: 'Follow-up done',
+    message: nextId ? 'Done · next one scheduled' : 'Follow-up done',
     tone: 'success',
     actionLabel: 'Undo',
-    onAction: () => void reopenFollowUp(reminder.id),
+    onAction: () => {
+      // Undo also removes the next occurrence that completing created.
+      void reopenFollowUp(reminder.id).then(() => (nextId ? removeFollowUp(nextId) : undefined));
+    },
   });
 }
 

@@ -24,7 +24,14 @@ import {
 } from '../repositories/documents';
 import { addContactToEvent, createEvent, eventFollowUpStats, getEvent } from '../repositories/events';
 import { addNote, notesForEvent } from '../repositories/notes';
-import { completeReminder, createReminder, getReminder, listReminders } from '../repositories/reminders';
+import {
+  completeReminder,
+  createReminder,
+  deleteReminder,
+  getReminder,
+  listReminders,
+  reopenReminder,
+} from '../repositories/reminders';
 import { createTemplate, listTemplates, updateTemplate } from '../repositories/templates';
 import { MIGRATIONS } from '../schema';
 import type { Database } from '../types';
@@ -187,6 +194,23 @@ describe('recurring reminders', () => {
     expect(pending[0]).toMatchObject({ id: nextId, title: 'Weekly check-in', recurrence: 'weekly' });
     expect(new Date(pending[0].dueAt)).toEqual(new Date(2026, 0, 12, 10));
     expect((await getReminder(id, db))?.status).toBe('done');
+  });
+
+  it('undo then complete again brings the next occurrence back', async () => {
+    const id = await createReminder(
+      { contactId: null, title: 'Monthly report', dueAt: new Date(2026, 0, 5, 9).toISOString(), recurrence: 'monthly' },
+      db,
+    );
+    const nextId = (await completeReminder(id, db, new Date(2026, 0, 5, 12)))!;
+    // Undo: reopen the original and remove the successor.
+    await reopenReminder(id, db);
+    await deleteReminder(nextId, db);
+    expect(await listReminders({ status: 'pending' }, db)).toHaveLength(1);
+
+    expect(await completeReminder(id, db, new Date(2026, 0, 6, 12))).toBe(nextId);
+    const pending = await listReminders({ status: 'pending' }, db);
+    expect(pending.map((r) => r.id)).toEqual([nextId]);
+    expect(new Date(pending[0].dueAt)).toEqual(new Date(2026, 1, 5, 9));
   });
 
   it('one-off reminders create no successor', async () => {

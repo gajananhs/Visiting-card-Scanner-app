@@ -116,8 +116,22 @@ export async function completeReminder(id: string, db: Database = getDatabase(),
   const next = nextOccurrence(new Date(r.dueAt), r.recurrence, now);
   if (!next) return null;
   const nextId = derivedId(`${r.id}:next`);
-  const exists = await db.getFirstAsync<{ id: string }>('SELECT id FROM follow_up_reminders WHERE id = ?', [nextId]);
-  if (exists) return nextId;
+  const exists = await db.getFirstAsync<{ id: string; deleted_at: string | null }>(
+    'SELECT id, deleted_at FROM follow_up_reminders WHERE id = ?',
+    [nextId],
+  );
+  if (exists) {
+    // Removed earlier (e.g. the completion was undone): bring it back for the new due date.
+    if (exists.deleted_at) {
+      await updateRow(
+        'follow_up_reminders',
+        nextId,
+        { deleted_at: null, status: 'pending', completed_at: null, due_at: next.toISOString(), notification_id: null },
+        db,
+      );
+    }
+    return nextId;
+  }
   await createReminder(
     { id: nextId, contactId: r.contactId, title: r.title, notes: r.notes, dueAt: next.toISOString(), recurrence: r.recurrence },
     db,
