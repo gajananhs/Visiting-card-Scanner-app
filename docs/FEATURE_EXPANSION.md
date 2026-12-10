@@ -24,7 +24,7 @@ Tessera already had most of the scanning, contact and card features. The real ga
 | Team workspaces | ⛔ missing | entire feature; needs an architectural decision (see below) |
 | Digital cards: several cards, 5 templates, themes, photo/logo, per-field visibility, QR, vCard, share, active switch, regenerate link | ✅ `features/cards/*` | none in code; public links still need the web domain |
 | Import CSV (mapping, preview, duplicate handling), VCF, phone contacts; export CSV/VCF | ✅ `features/data/*` | XLSX import/export; lead fields, notes and activity in exports |
-| Reports from real data | 🟡 home screen counts only | reports screen |
+| Reports from real data | 🟡 home screen counts only | reports screen (done) |
 | Offline-first SQLite + queue + LWW + per-account isolation | ✅ | every new table must join it |
 
 ## Decisions
@@ -38,4 +38,18 @@ Tessera already had most of the scanning, contact and card features. The real ga
 
 ## Phase status
 
-See the bottom of this file for the up-to-date status table, which is filled in as phases land.
+| Phase | Status | Commits |
+|---|---|---|
+| 0 Audit | ✅ this document | — |
+| 1 Scanner | ✅ already complete (multi-scan, back side, QR, review, duplicates); no gaps found | — |
+| 2 Events | ✅ exhibition, category, personal notes (never exported), dashboard tiles, status per lead, CSV/XLSX/VCF export of all or selected leads, manual visitors, capture time per visitor. Place = the event's location (no GPS) | `2dc571e`, `2ec62aa`, `fa465ae` |
+| 3 Voice notes + timeline | ✅ pause/resume, linked to an event, offline upload queue (existing), manual call/meeting/email/WhatsApp log | `3743565` |
+| 4 Lead pipeline | ✅ 8 statuses, priority, deal value + currency, next follow-up, filters, merge keeps the furthest status and any deal value. ⏸ assignee waits for phase 7 | `2dc571e`, `2ec62aa` |
+| 5 Follow-ups | ✅ recurring reminders (undo keeps the series), upcoming/overdue/completed (existing), editable WhatsApp/email templates, logged only after the user confirms sending | `2dc571e`, `3743565`, `f4947b7` |
+| 6 Documents | ✅ upload (25 MB, PDF/Office/images), categories, image preview, share, link to contacts, never auto-sent; private bucket with owner-only policies | `3c2bca6` |
+| 7 Team workspaces | ⏸ **needs your decision** — design in [TEAM_WORKSPACES.md](TEAM_WORKSPACES.md) | — |
+| 8 Cards | ✅ already complete; QR features untouched | — |
+| 9 Import/export + reports | ✅ XLSX import/export, extra columns, reports screen | `2ec62aa`, `3c2bca6` |
+| 10 UI consistency | ✅ new screens use the shared `components/ui` kit only | all |
+| 11 Offline-first | ✅ every new table is in SQLite and the sync queue; documents download on demand | all |
+| 12 Tests | ✅ unit + SQLite integration tests (275), live Supabase RLS suite (110 checks). ❌ no physical-device test was possible from this environment | — |
