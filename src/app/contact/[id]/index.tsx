@@ -29,6 +29,7 @@ import { QuickActions } from '@/features/contacts/components/QuickActions';
 import { TagPickerSheet } from '@/features/contacts/components/TagPickerSheet';
 import { useContact, useDuplicatesOf } from '@/features/contacts/hooks';
 import { useContactActions } from '@/features/contacts/useContactActions';
+import { ContactDocuments } from '@/features/documents/components/ContactDocuments';
 import { LeadPanel, LeadStatusBadge } from '@/features/leads/components/LeadPanel';
 import { removeFollowUp } from '@/features/reminders/service';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
@@ -290,6 +291,8 @@ export default function ContactProfileScreen() {
             </Text>
           ) : null}
         </ProfileSection>
+
+        <ContactDocuments contact={contact} />
 
         {events.length ? (
           <ProfileSection title="Events">

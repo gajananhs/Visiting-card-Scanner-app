@@ -140,3 +140,17 @@ export async function documentsForContact(
   );
   return rows.map((r) => ({ ...mapDocument(r), linked: r.linked === 1 }));
 }
+
+/** Contacts a document is linked to (sent to or attached to). */
+export async function contactsForDocument(
+  documentId: string,
+  db: Database = getDatabase(),
+): Promise<{ id: string; fullName: string; firstName: string; lastName: string; company: string }[]> {
+  return db.getAllAsync(
+    `SELECT c.id, c.full_name AS fullName, c.first_name AS firstName, c.last_name AS lastName, c.company
+     FROM document_links l JOIN contacts c ON c.id = l.contact_id AND c.deleted_at IS NULL
+     WHERE l.document_id = ? AND l.deleted_at IS NULL
+     ORDER BY l.created_at DESC`,
+    [documentId],
+  );
+}

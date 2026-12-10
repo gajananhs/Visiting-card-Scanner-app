@@ -1,12 +1,14 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import {
+  BarChart3,
   Bell,
   BellRing,
   CalendarDays,
   Cloud,
   CloudOff,
   FileSpreadsheet,
+  FolderOpen,
   Info,
   LifeBuoy,
   LogOut,
@@ -144,7 +146,9 @@ export default function ProfileScreen() {
       <ListGroup>
         <ListRow icon={BellRing} title="Follow-ups" chevron onPress={() => router.push('/reminders')} />
         <ListRow icon={CalendarDays} title="Events" chevron onPress={() => router.push('/events')} />
+        <ListRow icon={BarChart3} title="Reports" subtitle="Pipeline, activity and events" chevron onPress={() => router.push('/reports')} />
         <ListRow icon={Tag} title="Tags" chevron onPress={() => router.push('/tags')} />
+        <ListRow icon={FolderOpen} title="Documents" subtitle="Brochures, price lists, presentations" chevron onPress={() => router.push('/documents')} />
         <ListRow icon={MessageSquareText} title="Message templates" subtitle="WhatsApp and email" chevron onPress={() => router.push('/templates')} />
         <ListRow icon={FileSpreadsheet} title="Import & export" subtitle="Excel, CSV, vCard, phone contacts" chevron onPress={() => router.push('/data')} />
       </ListGroup>

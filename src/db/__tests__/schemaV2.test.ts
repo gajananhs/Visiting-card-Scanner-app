@@ -16,6 +16,7 @@ import {
   setLeadStatus,
 } from '../repositories/contacts';
 import {
+  contactsForDocument,
   createDocument,
   deleteDocument,
   documentsForContact,
@@ -297,7 +298,12 @@ describe('templates and documents', () => {
     expect((await listDocuments({ search: 'deck' }, db)).map((d) => d.id)).toEqual([companyDoc]);
     expect((await listDocuments({ category: 'Pricing' }, db)).map((d) => d.id)).toEqual([linked]);
 
+    expect((await contactsForDocument(linked, db)).map((x) => x.id)).toEqual([c.id]);
+    expect(await linkDocument(linked, c.id, db)).toBeTruthy(); // linking twice keeps one link
+    expect(await contactsForDocument(linked, db)).toHaveLength(1);
+
     expect(await deleteDocument(linked, db)).toBe('file:///p.pdf');
+    expect(await contactsForDocument(linked, db)).toHaveLength(0);
     expect((await documentsForContact(c.id, '', db)).length).toBe(0);
   });
 });
