@@ -9,3 +9,5 @@ export * as remindersRepo from './repositories/reminders';
 export * as eventsRepo from './repositories/events';
 export * as cardsRepo from './repositories/cards';
 export * as metaRepo from './repositories/meta';
+export * as templatesRepo from './repositories/templates';
+export * as documentsRepo from './repositories/documents';

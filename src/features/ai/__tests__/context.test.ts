@@ -1,10 +1,11 @@
 import { emptyDraft } from '@/features/contacts/draft';
-import type { Contact } from '@/types/models';
+import { DEFAULT_LEAD_FIELDS, type Contact } from '@/types/models';
 
 import { buildContactContext } from '../context';
 
 describe('buildContactContext', () => {
   const contact: Contact = {
+    ...DEFAULT_LEAD_FIELDS,
     ...emptyDraft({
       fullName: 'Priya Sharma',
       jobTitle: 'CTO',
@@ -24,7 +25,7 @@ describe('buildContactContext', () => {
   it('includes only what the assistant needs', () => {
     const ctx = buildContactContext(contact, {
       notes: [
-        { id: 'n', contactId: 'c1', kind: 'voice', body: '', audioLocalUri: 'file://x', audioStoragePath: null, durationMs: 1, transcript: 'Call back in May', createdAt: '', updatedAt: '', deletedAt: null },
+        { id: 'n', contactId: 'c1', kind: 'voice', body: '', audioLocalUri: 'file://x', audioStoragePath: null, durationMs: 1, transcript: 'Call back in May', eventId: null, createdAt: '', updatedAt: '', deletedAt: null },
       ],
     });
     expect(ctx).toMatchObject({ name: 'Priya Sharma', jobTitle: 'CTO', company: 'Acme', metAt: 'TiE Summit' });

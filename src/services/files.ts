@@ -7,9 +7,10 @@ import { Directory, File, Paths } from 'expo-file-system';
  *   documents/cards/     scanned business-card images
  *   documents/audio/     voice notes
  *   documents/assets/    digital-card photos and logos
- *   documents/exports/   generated CSV / VCF files (temporary)
+ *   documents/docs/      brochures, catalogues and other shared documents
+ *   documents/exports/   generated CSV / XLSX / VCF files (temporary)
  */
-export type FileArea = 'cards' | 'audio' | 'assets' | 'exports';
+export type FileArea = 'cards' | 'audio' | 'assets' | 'docs' | 'exports';
 
 export function areaDir(area: FileArea): Directory {
   const dir = new Directory(Paths.document, area);
@@ -75,7 +76,7 @@ export async function downloadTo(url: string, area: FileArea, name: string, ext:
 
 /** Removes every app-owned file (used by "Delete all data" and account deletion). */
 export function wipeAllFiles() {
-  for (const area of ['cards', 'audio', 'assets', 'exports'] as FileArea[]) {
+  for (const area of ['cards', 'audio', 'assets', 'docs', 'exports'] as FileArea[]) {
     try {
       const dir = new Directory(Paths.document, area);
       if (dir.exists) dir.delete();
@@ -88,7 +89,7 @@ export function wipeAllFiles() {
 /** Approximate on-device storage used by app files, in bytes. */
 export function storageUsage(): number {
   let total = 0;
-  for (const area of ['cards', 'audio', 'assets'] as FileArea[]) {
+  for (const area of ['cards', 'audio', 'assets', 'docs'] as FileArea[]) {
     try {
       const dir = new Directory(Paths.document, area);
       if (dir.exists) total += dir.size ?? 0;

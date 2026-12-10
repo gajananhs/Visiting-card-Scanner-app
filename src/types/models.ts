@@ -60,6 +60,17 @@ export type ContactSource = 'scan' | 'manual' | 'import_csv' | 'import_device' |
 
 export type LeadRating = 'hot' | 'warm' | 'cold';
 
+/** Sales pipeline stage. `lead_rating` (hot / warm / cold) is shown as the lead's priority. */
+export type LeadStatus =
+  | 'new'
+  | 'contacted'
+  | 'interested'
+  | 'qualified'
+  | 'proposal_sent'
+  | 'converted'
+  | 'not_interested'
+  | 'lost';
+
 export interface Contact {
   id: string;
   prefix: string;
@@ -84,6 +95,11 @@ export interface Contact {
   metOn: ISODateString | null;
   avatarUri: string | null;
   rawOcrText: string;
+  leadStatus: LeadStatus;
+  /** Optional expected deal value, in `dealCurrency` (free text such as INR or USD). */
+  dealValue: number | null;
+  dealCurrency: string;
+  statusChangedAt: ISODateString | null;
   createdAt: ISODateString;
   updatedAt: ISODateString;
   deletedAt: ISODateString | null;
@@ -93,9 +109,22 @@ export interface Contact {
 export interface ContactListItem extends Contact {
   tags: Tag[];
   thumbnailUri: string | null;
+  /** Earliest pending follow-up, when the query computed it. */
+  nextFollowUpAt?: ISODateString | null;
 }
 
-export type ContactDraft = Omit<Contact, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>;
+/** Lead pipeline fields are edited on their own, never through a contact draft. */
+export type LeadFieldKey = 'leadStatus' | 'dealValue' | 'dealCurrency' | 'statusChangedAt';
+
+/** Pipeline values for a contact that has not been worked yet. */
+export const DEFAULT_LEAD_FIELDS: Pick<Contact, LeadFieldKey> = {
+  leadStatus: 'new',
+  dealValue: null,
+  dealCurrency: '',
+  statusChangedAt: null,
+};
+
+export type ContactDraft = Omit<Contact, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | LeadFieldKey>;
 
 export interface Tag {
   id: string;
@@ -134,6 +163,8 @@ export interface ContactNote {
   audioStoragePath: string | null;
   durationMs: number | null;
   transcript: string | null;
+  /** Event or meeting the note was taken at, if any. */
+  eventId: string | null;
   createdAt: ISODateString;
   updatedAt: ISODateString;
   deletedAt: ISODateString | null;
@@ -152,7 +183,10 @@ export type InteractionType =
   | 'shared'
   | 'reminder_done'
   | 'event'
-  | 'merged';
+  | 'merged'
+  | 'status_changed'
+  | 'updated'
+  | 'document';
 
 export interface ContactInteraction {
   id: string;
@@ -167,6 +201,8 @@ export interface ContactInteraction {
 
 export type ReminderStatus = 'pending' | 'done';
 
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+
 export interface FollowUpReminder {
   id: string;
   contactId: string | null;
@@ -175,6 +211,8 @@ export interface FollowUpReminder {
   dueAt: ISODateString;
   status: ReminderStatus;
   completedAt: ISODateString | null;
+  /** When done, a recurring reminder schedules its next occurrence. */
+  recurrence: Recurrence;
   /** Local notification identifier (device only, never synced). */
   notificationId: string | null;
   createdAt: ISODateString;
@@ -185,8 +223,13 @@ export interface FollowUpReminder {
 export interface NetworkingEvent {
   id: string;
   name: string;
+  /** Exhibition, trade show or conference the event belongs to. */
+  exhibition: string;
+  category: string;
   location: string;
   description: string;
+  /** Private notes, never exported with leads. */
+  notes: string;
   startsOn: ISODateString | null;
   endsOn: ISODateString | null;
   createdAt: ISODateString;
@@ -199,6 +242,43 @@ export interface EventContact {
   eventId: string;
   contactId: string;
   notes: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+  deletedAt: ISODateString | null;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Message templates and documents                                          */
+/* ------------------------------------------------------------------------ */
+
+export type TemplateChannel = 'whatsapp' | 'email' | 'any';
+
+export interface MessageTemplate {
+  id: string;
+  name: string;
+  channel: TemplateChannel;
+  /** Email subject; ignored for WhatsApp. */
+  subject: string;
+  /** Text with placeholders such as {first_name} or {my_name}. */
+  body: string;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
+  deletedAt: ISODateString | null;
+}
+
+export interface DocumentItem {
+  id: string;
+  title: string;
+  category: string;
+  /** Company the document is about (free text), for grouping and suggestions. */
+  company: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** File on this device; null until downloaded on a new device. */
+  localUri: string | null;
+  /** Object path in the private `documents` bucket once uploaded. */
+  storagePath: string | null;
   createdAt: ISODateString;
   updatedAt: ISODateString;
   deletedAt: ISODateString | null;

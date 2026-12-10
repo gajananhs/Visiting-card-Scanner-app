@@ -31,38 +31,32 @@ export interface EventInput {
   description: string;
   startsOn: string | null;
   endsOn: string | null;
+  exhibition?: string;
+  category?: string;
+  notes?: string;
+}
+
+function eventRow(input: EventInput) {
+  return {
+    name: input.name.trim(),
+    location: input.location.trim(),
+    description: input.description.trim(),
+    starts_on: input.startsOn,
+    ends_on: input.endsOn,
+    exhibition: (input.exhibition ?? '').trim(),
+    category: (input.category ?? '').trim(),
+    notes: (input.notes ?? '').trim(),
+  };
 }
 
 export async function createEvent(input: EventInput, db: Database = getDatabase()): Promise<string> {
   const id = uuid();
-  await insertRow(
-    'networking_events',
-    {
-      id,
-      name: input.name.trim(),
-      location: input.location.trim(),
-      description: input.description.trim(),
-      starts_on: input.startsOn,
-      ends_on: input.endsOn,
-    },
-    db,
-  );
+  await insertRow('networking_events', { id, ...eventRow(input) }, db);
   return id;
 }
 
 export async function updateEvent(id: string, input: EventInput, db: Database = getDatabase()) {
-  await updateRow(
-    'networking_events',
-    id,
-    {
-      name: input.name.trim(),
-      location: input.location.trim(),
-      description: input.description.trim(),
-      starts_on: input.startsOn,
-      ends_on: input.endsOn,
-    },
-    db,
-  );
+  await updateRow('networking_events', id, eventRow(input), db);
 }
 
 export async function deleteEvent(id: string, db: Database = getDatabase()) {
@@ -94,4 +88,41 @@ export async function eventsForContact(contactId: string, db: Database = getData
     [contactId],
   );
   return rows.map(mapEvent);
+}
+
+/** Distinct event categories already used, for suggestions. */
+export async function listEventCategories(db: Database = getDatabase()): Promise<string[]> {
+  const rows = await db.getAllAsync<{ category: string }>(
+    `SELECT DISTINCT category FROM networking_events WHERE deleted_at IS NULL AND category <> '' ORDER BY category COLLATE NOCASE`,
+  );
+  return rows.map((r) => r.category);
+}
+
+/** Follow-up workload for an event's leads: pending reminders, overdue ones, and leads with none. */
+export async function eventFollowUpStats(
+  eventId: string,
+  db: Database = getDatabase(),
+  now: string = new Date().toISOString(),
+): Promise<{ pending: number; overdue: number; done: number }> {
+  const r = await db.getFirstAsync<{ pending: number | null; overdue: number | null; done: number | null }>(
+    `SELECT
+       SUM(CASE WHEN r.status = 'pending' THEN 1 ELSE 0 END) AS pending,
+       SUM(CASE WHEN r.status = 'pending' AND r.due_at < ? THEN 1 ELSE 0 END) AS overdue,
+       SUM(CASE WHEN r.status = 'done' THEN 1 ELSE 0 END) AS done
+     FROM follow_up_reminders r
+     JOIN event_contacts ec ON ec.contact_id = r.contact_id AND ec.event_id = ? AND ec.deleted_at IS NULL
+     JOIN contacts c ON c.id = r.contact_id AND c.deleted_at IS NULL
+     WHERE r.deleted_at IS NULL`,
+    [now, eventId],
+  );
+  return { pending: r?.pending ?? 0, overdue: r?.overdue ?? 0, done: r?.done ?? 0 };
+}
+
+/** When each contact was added to the event (the capture time at the event). */
+export async function eventCaptureTimes(eventId: string, db: Database = getDatabase()): Promise<Map<string, string>> {
+  const rows = await db.getAllAsync<{ contact_id: string; created_at: string }>(
+    'SELECT contact_id, MIN(created_at) AS created_at FROM event_contacts WHERE event_id = ? AND deleted_at IS NULL GROUP BY contact_id',
+    [eventId],
+  );
+  return new Map(rows.map((r) => [r.contact_id, r.created_at]));
 }

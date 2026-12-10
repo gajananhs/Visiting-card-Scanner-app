@@ -48,7 +48,8 @@ export function createSupabaseFiles(client: SupabaseClient): FileAdapter {
     async download(bucket, path, name, ext) {
       const { data, error } = await client.storage.from(bucket).createSignedUrl(path, 300);
       if (error || !data?.signedUrl) throw new SyncError(`Download failed: ${error?.message ?? 'no URL'}`);
-      return downloadTo(data.signedUrl, bucket === 'voice-notes' ? 'audio' : 'cards', name, ext);
+      const area = bucket === 'voice-notes' ? 'audio' : bucket === 'documents' ? 'docs' : 'cards';
+      return downloadTo(data.signedUrl, area, name, ext);
     },
     pathFromPublicUrl(bucket, url) {
       // storage-js builds public URLs as encodeURI(`<storage>/object/public/<bucket>/<path>`).

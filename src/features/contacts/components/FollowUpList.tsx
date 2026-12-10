@@ -3,7 +3,6 @@ import { Check } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { ListGroup, ListRow, ScalePressable } from '@/components/ui';
-import { notesRepo } from '@/db';
 import { completeFollowUp, reopenFollowUp } from '@/features/reminders/service';
 import { dueLabel, formatDay } from '@/lib/dates';
 import { haptics } from '@/lib/haptics';
@@ -30,9 +29,8 @@ export function FollowUpList({ reminders }: { reminders: FollowUpReminder[] }) {
                   if (done) {
                     void reopenFollowUp(r.id);
                   } else {
-                    void completeFollowUp(r.id).then(() =>
-                      r.contactId ? notesRepo.logInteraction(r.contactId, 'reminder_done', `Follow-up done: ${r.title}`) : undefined,
-                    );
+                    // The service logs the "Follow-up done" activity itself.
+                    void completeFollowUp(r.id);
                   }
                 }}
                 hitSlop={10}

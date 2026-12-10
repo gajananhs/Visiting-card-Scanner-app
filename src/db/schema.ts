@@ -185,6 +185,58 @@ export const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  /* v2 — lead pipeline, richer events, recurring reminders, templates, documents */
+  `
+  ALTER TABLE contacts ADD COLUMN lead_status TEXT NOT NULL DEFAULT 'new';
+  ALTER TABLE contacts ADD COLUMN deal_value REAL;
+  ALTER TABLE contacts ADD COLUMN deal_currency TEXT NOT NULL DEFAULT '';
+  ALTER TABLE contacts ADD COLUMN status_changed_at TEXT;
+  CREATE INDEX IF NOT EXISTS idx_contacts_status ON contacts(lead_status);
+
+  ALTER TABLE networking_events ADD COLUMN exhibition TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN category TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+
+  ALTER TABLE contact_notes ADD COLUMN event_id TEXT;
+  CREATE INDEX IF NOT EXISTS idx_notes_event ON contact_notes(event_id);
+
+  ALTER TABLE follow_up_reminders ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none';
+
+  CREATE TABLE IF NOT EXISTS message_templates (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    name TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'any',
+    subject TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    ${timestamps}
+  );
+
+  CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    company TEXT NOT NULL DEFAULT '',
+    file_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    local_uri TEXT,
+    storage_path TEXT,
+    ${timestamps}
+  );
+  CREATE INDEX IF NOT EXISTS idx_documents_alive ON documents(deleted_at, title);
+
+  CREATE TABLE IF NOT EXISTS document_links (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    document_id TEXT NOT NULL,
+    contact_id TEXT NOT NULL,
+    ${timestamps}
+  );
+  CREATE INDEX IF NOT EXISTS idx_document_links_contact ON document_links(contact_id);
+  CREATE INDEX IF NOT EXISTS idx_document_links_document ON document_links(document_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

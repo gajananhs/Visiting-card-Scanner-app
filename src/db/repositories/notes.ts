@@ -21,7 +21,14 @@ export async function getNote(id: string, db: Database = getDatabase()): Promise
 }
 
 export async function addNote(
-  input: { contactId: string; kind: NoteKind; body: string; audioLocalUri?: string | null; durationMs?: number | null },
+  input: {
+    contactId: string;
+    kind: NoteKind;
+    body: string;
+    audioLocalUri?: string | null;
+    durationMs?: number | null;
+    eventId?: string | null;
+  },
   db: Database = getDatabase(),
 ): Promise<string> {
   const id = uuid();
@@ -36,6 +43,7 @@ export async function addNote(
       audio_storage_path: null,
       duration_ms: input.durationMs ?? null,
       transcript: null,
+      event_id: input.eventId ?? null,
     },
     db,
   );
@@ -62,6 +70,16 @@ export async function updateNote(id: string, patch: { body?: string; transcript?
 
 export async function deleteNote(id: string, db: Database = getDatabase()) {
   await softDeleteWhere('contact_notes', 'id = ?', [id], db);
+}
+
+/** Notes and voice notes taken at an event, newest first. */
+export async function notesForEvent(eventId: string, db: Database = getDatabase()): Promise<ContactNote[]> {
+  const rows = await db.getAllAsync<NoteRow>(
+    `SELECT n.* FROM contact_notes n JOIN contacts c ON c.id = n.contact_id AND c.deleted_at IS NULL
+     WHERE n.event_id = ? AND n.deleted_at IS NULL ORDER BY n.created_at DESC`,
+    [eventId],
+  );
+  return rows.map(mapNote);
 }
 
 export async function logInteraction(

@@ -1,10 +1,11 @@
 import { emptyDraft } from '@/features/contacts/draft';
-import type { Contact } from '@/types/models';
+import { DEFAULT_LEAD_FIELDS, type Contact } from '@/types/models';
 
 import { findDuplicates, mergeConflicts, mergeDrafts, phoneKey, similarity } from '../index';
 
 function contact(id: string, overrides: Partial<Contact>): Contact {
   return {
+    ...DEFAULT_LEAD_FIELDS,
     ...emptyDraft(),
     id,
     createdAt: '2026-01-01T00:00:00.000Z',

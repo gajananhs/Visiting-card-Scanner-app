@@ -1,8 +1,10 @@
+import { nowIso } from '@/lib/dates';
 import { uuid } from '@/lib/ids';
 import { normalizeForMatch } from '@/lib/strings';
-import type { Contact, ContactDraft, ContactListItem, Tag } from '@/types/models';
+import type { Contact, ContactDraft, ContactListItem, LeadRating, LeadStatus, Tag } from '@/types/models';
 
 import { normalizeDraft } from '@/features/contacts/draft';
+import { LEAD_STATUS_LABELS } from '@/features/leads/status';
 
 import { getDatabase } from '../client';
 import { emitChange } from '../events';
@@ -21,6 +23,19 @@ export interface ContactQuery {
   sort?: ContactSort;
   limit?: number;
   createdAfter?: string;
+  createdBefore?: string;
+  /** Any of these pipeline statuses. */
+  statuses?: LeadStatus[];
+  /** Priority (lead rating); `none` = not rated. */
+  priority?: LeadRating | 'none' | null;
+  /** Exact company name, case-insensitive. */
+  company?: string | null;
+  /**
+   * Follow-up filter on the earliest pending reminder:
+   * `overdue` (before now), `due` (before `followUpBefore`), `none` (no pending reminder).
+   */
+  followUp?: 'overdue' | 'due' | 'none' | null;
+  followUpBefore?: string;
 }
 
 /** Normalised text used for offline full-text-ish search (LIKE on tokens). */
@@ -79,6 +94,10 @@ export function contactToRow(draft: ContactDraft): Row {
   };
 }
 
+/** Earliest pending follow-up for contact `c` (derived, never stored). */
+const NEXT_FOLLOW_UP = `(SELECT MIN(r.due_at) FROM follow_up_reminders r
+  WHERE r.contact_id = c.id AND r.deleted_at IS NULL AND r.status = 'pending')`;
+
 const ORDER: Record<ContactSort, string> = {
   name: `CASE WHEN c.full_name = '' THEN c.company ELSE c.full_name END COLLATE NOCASE ASC`,
   recent: 'c.created_at DESC',
@@ -112,12 +131,38 @@ export async function listContacts(q: ContactQuery = {}, db: Database = getDatab
     where.push('c.created_at >= ?');
     params.push(q.createdAfter);
   }
+  if (q.createdBefore) {
+    where.push('c.created_at < ?');
+    params.push(q.createdBefore);
+  }
+  if (q.statuses?.length) {
+    where.push(`c.lead_status IN (${q.statuses.map(() => '?').join(',')})`);
+    params.push(...q.statuses);
+  }
+  if (q.priority === 'none') where.push('c.lead_rating IS NULL');
+  else if (q.priority) {
+    where.push('c.lead_rating = ?');
+    params.push(q.priority);
+  }
+  if (q.company) {
+    where.push('c.company = ? COLLATE NOCASE');
+    params.push(q.company.trim());
+  }
+  if (q.followUp === 'none') where.push(`${NEXT_FOLLOW_UP} IS NULL`);
+  else if (q.followUp === 'overdue') {
+    where.push(`${NEXT_FOLLOW_UP} < ?`);
+    params.push(nowIso());
+  } else if (q.followUp === 'due') {
+    where.push(`${NEXT_FOLLOW_UP} < ?`);
+    params.push(q.followUpBefore ?? nowIso());
+  }
 
-  const rows = await db.getAllAsync<ContactRow & { thumbnail_uri: string | null }>(
+  const rows = await db.getAllAsync<ContactRow & { thumbnail_uri: string | null; next_follow_up_at: string | null }>(
     `SELECT c.*,
        (SELECT i.local_uri FROM contact_card_images i
          WHERE i.contact_id = c.id AND i.deleted_at IS NULL AND i.local_uri IS NOT NULL
-         ORDER BY CASE i.side WHEN 'front' THEN 0 ELSE 1 END LIMIT 1) AS thumbnail_uri
+         ORDER BY CASE i.side WHEN 'front' THEN 0 ELSE 1 END LIMIT 1) AS thumbnail_uri,
+       ${NEXT_FOLLOW_UP} AS next_follow_up_at
      FROM contacts c
      WHERE ${where.join(' AND ')}
      ORDER BY ${ORDER[q.sort ?? 'name']}
@@ -133,6 +178,7 @@ export async function listContacts(q: ContactQuery = {}, db: Database = getDatab
     ...mapContact(r),
     tags: tagsByContact.get(r.id) ?? [],
     thumbnailUri: r.thumbnail_uri,
+    nextFollowUpAt: r.next_follow_up_at,
   }));
 }
 
@@ -186,6 +232,41 @@ export async function setLeadRating(id: string, rating: Contact['leadRating'], d
   await updateRow('contacts', id, { lead_rating: rating }, db);
 }
 
+/** Moves a lead along the pipeline and records it on the timeline. No-op if unchanged. */
+export async function setLeadStatus(
+  id: string,
+  status: LeadStatus,
+  db: Database = getDatabase(),
+  summary?: string,
+): Promise<boolean> {
+  const row = await db.getFirstAsync<{ lead_status: string }>('SELECT lead_status FROM contacts WHERE id = ?', [id]);
+  if (!row || row.lead_status === status) return false;
+  const at = nowIso();
+  await db.withTransactionAsync(async () => {
+    await updateRow('contacts', id, { lead_status: status, status_changed_at: at }, db);
+    await insertRow(
+      'contact_interactions',
+      { id: uuid(), contact_id: id, type: 'status_changed', summary: summary ?? `Status changed to ${LEAD_STATUS_LABELS[status]}`, occurred_at: at },
+      db,
+    );
+  });
+  return true;
+}
+
+/** Expected deal value; `null` clears it. Negative or non-finite values are rejected. */
+export async function setDealValue(id: string, value: number | null, currency: string, db: Database = getDatabase()) {
+  if (value !== null && (!Number.isFinite(value) || value < 0)) throw new Error('Enter a positive amount.');
+  await updateRow('contacts', id, { deal_value: value, deal_currency: currency.trim().toUpperCase().slice(0, 8) }, db);
+}
+
+/** Distinct company names, for the company filter. */
+export async function listCompanies(db: Database = getDatabase()): Promise<{ company: string; count: number }[]> {
+  return db.getAllAsync<{ company: string; count: number }>(
+    `SELECT company, COUNT(*) AS count FROM contacts
+     WHERE deleted_at IS NULL AND company <> '' GROUP BY company COLLATE NOCASE ORDER BY count DESC, company COLLATE NOCASE`,
+  );
+}
+
 /** Soft-deletes the contact and everything that hangs off it. */
 export async function deleteContact(id: string, db: Database = getDatabase()): Promise<void> {
   await db.withTransactionAsync(async () => {
@@ -197,6 +278,7 @@ export async function deleteContact(id: string, db: Database = getDatabase()): P
       'contact_interactions',
       'follow_up_reminders',
       'event_contacts',
+      'document_links',
     ] as const) {
       await softDeleteWhere(table, 'contact_id = ?', [id], db);
     }
@@ -232,8 +314,9 @@ export async function mergeContacts(
   merged: ContactDraft,
   db: Database = getDatabase(),
 ): Promise<void> {
+  const [p, s] = await Promise.all([getContact(primaryId, db), getContact(secondaryId, db)]);
   await db.withTransactionAsync(async () => {
-    await updateRow('contacts', primaryId, contactToRow(merged), db);
+    await updateRow('contacts', primaryId, { ...contactToRow(merged), ...mergedLeadFields(p, s) }, db);
     for (const table of [
       'contact_card_images',
       'contact_notes',
@@ -241,6 +324,7 @@ export async function mergeContacts(
       'follow_up_reminders',
       'event_contacts',
       'contact_tags',
+      'document_links',
     ] as const) {
       const ids = await db.getAllAsync<{ id: string }>(
         `SELECT id FROM ${table} WHERE contact_id = ? AND deleted_at IS NULL`,
@@ -254,6 +338,7 @@ export async function mergeContacts(
     for (const [table, col] of [
       ['contact_tags', 'tag_id'],
       ['event_contacts', 'event_id'],
+      ['document_links', 'document_id'],
     ] as const) {
       const dupes = await db.getAllAsync<{ id: string }>(
         `SELECT id FROM ${table} t WHERE t.contact_id = ? AND t.deleted_at IS NULL AND EXISTS (
@@ -269,5 +354,32 @@ export async function mergeContacts(
     }
     await softDeleteWhere('contacts', 'id = ?', [secondaryId], db);
   });
-  emitChange('contacts', 'contact_tags', 'event_contacts');
+  emitChange('contacts', 'contact_tags', 'event_contacts', 'document_links');
+}
+
+const PIPELINE_RANK: Record<LeadStatus, number> = {
+  new: 0,
+  contacted: 1,
+  interested: 2,
+  not_interested: 2,
+  qualified: 3,
+  lost: 3,
+  proposal_sent: 4,
+  converted: 5,
+};
+
+/**
+ * Lead fields after a merge: the further-along status wins (ties keep the
+ * primary), and a missing deal value is filled from the duplicate.
+ */
+export function mergedLeadFields(primary: Contact | null, secondary: Contact | null): Row {
+  if (!primary) return {};
+  const useSecondaryStatus = !!secondary && PIPELINE_RANK[secondary.leadStatus] > PIPELINE_RANK[primary.leadStatus];
+  const takeDeal = primary.dealValue === null && secondary?.dealValue != null;
+  return {
+    lead_status: useSecondaryStatus ? secondary!.leadStatus : primary.leadStatus,
+    status_changed_at: useSecondaryStatus ? secondary!.statusChangedAt : primary.statusChangedAt,
+    deal_value: takeDeal ? secondary!.dealValue : primary.dealValue,
+    deal_currency: takeDeal ? secondary!.dealCurrency : primary.dealCurrency,
+  };
 }

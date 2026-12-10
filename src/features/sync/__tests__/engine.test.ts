@@ -77,7 +77,7 @@ class FakeRemote implements RemoteAdapter {
 
 class FakeFiles implements FileAdapter {
   onDevice = new Set<string>();
-  uploads: { bucket: string; path: string; localUri: string }[] = [];
+  uploads: { bucket: string; path: string; localUri: string; contentType?: string }[] = [];
   downloads: { bucket: string; path: string }[] = [];
   removed: { bucket: string; paths: string[] }[] = [];
   failRemove = false;
@@ -85,8 +85,8 @@ class FakeFiles implements FileAdapter {
   exists(uri: string) {
     return this.onDevice.has(uri);
   }
-  async upload(bucket: string, path: string, localUri: string) {
-    this.uploads.push({ bucket, path, localUri });
+  async upload(bucket: string, path: string, localUri: string, contentType?: string) {
+    this.uploads.push({ bucket, path, localUri, contentType });
   }
   publicUrl(bucket: string, path: string) {
     return `https://cdn.test/${bucket}/${path}`;
@@ -269,7 +269,9 @@ describe('SyncEngine push', () => {
     const report = await engine().run();
 
     expect(report.filesUploaded).toBe(1);
-    expect(files.uploads).toEqual([{ bucket: 'card-images', path: `${USER}/c1/img1.jpg`, localUri: 'file:///scan.jpg' }]);
+    expect(files.uploads).toEqual([
+      { bucket: 'card-images', path: `${USER}/c1/img1.jpg`, localUri: 'file:///scan.jpg', contentType: 'image/jpeg' },
+    ]);
     const server = remote.get('contact_card_images', 'img1')!;
     expect(server.storage_path).toBe(`${USER}/c1/img1.jpg`);
     expect(server).not.toHaveProperty('local_uri');
@@ -413,5 +415,69 @@ describe('SyncEngine pull', () => {
     expect(files.downloads).toEqual([{ bucket: 'card-images', path: `${USER}/c9/img2.jpg` }]);
     const local = await db.getFirstAsync<{ local_uri: string }>('SELECT local_uri FROM contact_card_images WHERE id = ?', ['img2']);
     expect(local!.local_uri).toBe('file:///docs/img2.jpg');
+  });
+});
+
+describe('SyncEngine documents', () => {
+  it('uploads a document with its own MIME type and extension, then syncs the row', async () => {
+    files.onDevice.add('file:///docs/brochure.pdf');
+    await insertRow(
+      'documents',
+      {
+        id: 'd1',
+        title: 'Brochure',
+        category: 'Sales',
+        company: '',
+        file_name: 'Product Brochure 2027.PDF',
+        mime_type: 'application/pdf',
+        size_bytes: 1234,
+        local_uri: 'file:///docs/brochure.pdf',
+        storage_path: null,
+      },
+      db,
+    );
+
+    const report = await engine().run();
+
+    expect(report).toMatchObject({ pushed: 1, failed: 0, filesUploaded: 1 });
+    expect(files.uploads).toEqual([
+      { bucket: 'documents', path: `${USER}/d1/d1.pdf`, localUri: 'file:///docs/brochure.pdf', contentType: 'application/pdf' },
+    ]);
+    const server = remote.get('documents', 'd1')!;
+    expect(server.storage_path).toBe(`${USER}/d1/d1.pdf`);
+    expect(server).not.toHaveProperty('local_uri'); // device-only
+  });
+
+  it('does not download documents automatically on another device', async () => {
+    remote.serverWrite('documents', {
+      id: 'd2',
+      updated_at: '2026-12-01T00:00:00.000Z',
+      title: 'Catalogue',
+      category: '',
+      company: '',
+      file_name: 'cat.pdf',
+      mime_type: 'application/pdf',
+      size_bytes: 99,
+      storage_path: `${USER}/d2/d2.pdf`,
+    });
+
+    const report = await engine().run();
+
+    expect(report.pulled).toBe(1);
+    expect(report.filesDownloaded).toBe(0);
+    expect(files.downloads).toEqual([]);
+    const local = await db.getFirstAsync<{ title: string; local_uri: string | null }>('SELECT title, local_uri FROM documents WHERE id = ?', ['d2']);
+    expect(local).toEqual({ title: 'Catalogue', local_uri: null });
+  });
+
+  it('falls back to a safe content type when the row has an odd one', async () => {
+    files.onDevice.add('file:///docs/x');
+    await insertRow(
+      'documents',
+      { id: 'd3', title: 'X', category: '', company: '', file_name: 'noext', mime_type: 'not a mime', size_bytes: 1, local_uri: 'file:///docs/x', storage_path: null },
+      db,
+    );
+    await engine().run();
+    expect(files.uploads[0]).toMatchObject({ path: `${USER}/d3/d3.bin`, contentType: 'application/octet-stream' });
   });
 });

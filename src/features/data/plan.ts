@@ -1,7 +1,7 @@
 import { draftFromContact } from '@/features/contacts/draft';
 import { findDuplicates, isStrongMatch, mergeDrafts, phoneKey } from '@/features/duplicates';
 import { displayName, normalizeForMatch } from '@/lib/strings';
-import type { Contact, ContactDraft } from '@/types/models';
+import { DEFAULT_LEAD_FIELDS, type Contact, type ContactDraft } from '@/types/models';
 
 import type { ImportRecord } from './csv';
 
@@ -60,7 +60,7 @@ class CandidateIndex {
 const BATCH_PREFIX = 'batch:';
 
 function asContact(id: string, draft: ContactDraft): Contact {
-  return { ...draft, id, createdAt: '', updatedAt: '', deletedAt: null };
+  return { ...DEFAULT_LEAD_FIELDS, ...draft, id, createdAt: '', updatedAt: '', deletedAt: null };
 }
 
 /**

@@ -1,9 +1,10 @@
-import type { ContactListItem } from '@/types/models';
+import { DEFAULT_LEAD_FIELDS, type ContactListItem } from '@/types/models';
 
 import { emptyDraft } from '../draft';
 import { buildSections, indexLetter } from '../sections';
 
 const item = (fullName: string, company = '', createdAt = '2026-01-01T10:00:00.000Z'): ContactListItem => ({
+  ...DEFAULT_LEAD_FIELDS,
   ...emptyDraft({ fullName, company }),
   id: fullName || company,
   createdAt,

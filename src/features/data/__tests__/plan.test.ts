@@ -1,10 +1,11 @@
 import { emptyDraft } from '@/features/contacts/draft';
-import type { Contact, ContactDraft } from '@/types/models';
+import { DEFAULT_LEAD_FIELDS, type Contact, type ContactDraft } from '@/types/models';
 
 import type { ImportRecord } from '../csv';
 import { planImport, summarizePlan } from '../plan';
 
 const existing = (id: string, d: Partial<ContactDraft>): Contact => ({
+  ...DEFAULT_LEAD_FIELDS,
   ...emptyDraft(d),
   id,
   createdAt: '2026-01-01T00:00:00.000Z',

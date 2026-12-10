@@ -4,7 +4,16 @@ import { SYNCED_TABLES, type BindValue, type Database, type SyncedTable } from '
 
 import { backoffMs, resolveConflict } from './conflict';
 import type { FileAdapter, RemoteAdapter } from './remote';
-import { TABLE_CONFIG, fromRemote, toRemote, type LocalRow, type RemoteRow, type TableConfig } from './tables';
+import {
+  TABLE_CONFIG,
+  fileContentType,
+  fileExtension,
+  fromRemote,
+  toRemote,
+  type LocalRow,
+  type RemoteRow,
+  type TableConfig,
+} from './tables';
 
 export interface SyncReport {
   pushed: number;
@@ -215,8 +224,8 @@ export class SyncEngine {
       const parent = cfg.parentColumn ? String(row[cfg.parentColumn]) : 'misc';
       const version = Date.parse(row.updated_at) || Date.now();
       const name = f.store === 'publicUrl' ? `${f.local.replace('_local_uri', '')}-${version}` : row.id;
-      const path = `${this.userId}/${parent}/${name}.${f.ext}`;
-      await this.files.upload(f.bucket, path, localUri, f.contentType);
+      const path = `${this.userId}/${parent}/${name}.${fileExtension(f, row)}`;
+      await this.files.upload(f.bucket, path, localUri, fileContentType(f, row));
       const value = f.store === 'publicUrl' ? this.files.publicUrl(f.bucket, path) : path;
       await this.db.runAsync(`UPDATE ${cfg.name} SET ${f.remote} = ? WHERE id = ?`, [value, row.id]);
       row[f.remote] = value;
@@ -309,7 +318,7 @@ export class SyncEngine {
     for (const table of SYNCED_TABLES) {
       const cfg = TABLE_CONFIG[table];
       for (const f of cfg.files) {
-        if (f.store !== 'path') continue; // public URLs render directly
+        if (f.store !== 'path' || f.lazy) continue; // public URLs render directly; lazy files load on demand
         const rows = await this.db.getAllAsync<{ id: string; local: string | null; remote: string }>(
           `SELECT id, ${f.local} AS local, ${f.remote} AS remote FROM ${table}
            WHERE deleted_at IS NULL AND ${f.remote} IS NOT NULL LIMIT 50`,

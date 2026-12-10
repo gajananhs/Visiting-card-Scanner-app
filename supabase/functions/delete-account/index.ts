@@ -12,7 +12,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { authenticate } from '../_shared/auth.ts';
 import { errorResponse, json, preflight } from '../_shared/http.ts';
 
-const BUCKETS = ['card-images', 'voice-notes', 'card-assets'] as const;
+const BUCKETS = ['card-images', 'voice-notes', 'card-assets', 'documents'] as const;
 const PAGE = 1000;
 
 /** Lists every object path below `prefix` (storage `list` is one level deep, so recurse into folders). */

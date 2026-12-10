@@ -10,11 +10,17 @@ export interface FileColumn {
   local: string;
   /** Remote column receiving the storage path or public URL. */
   remote: string;
-  bucket: 'card-images' | 'voice-notes' | 'card-assets';
+  bucket: 'card-images' | 'voice-notes' | 'card-assets' | 'documents';
   /** `path` stores the object path (private buckets), `publicUrl` stores a URL. */
   store: 'path' | 'publicUrl';
   contentType: string;
   ext: string;
+  /** Row column holding the MIME type, when it varies per row (documents). */
+  contentTypeColumn?: string;
+  /** Row column holding the original file name; its extension is used instead of `ext`. */
+  fileNameColumn?: string;
+  /** Not downloaded automatically on other devices; fetched when the user opens it. */
+  lazy?: boolean;
 }
 
 export interface TableConfig {
@@ -78,7 +84,44 @@ export const TABLE_CONFIG: Record<SyncedTable, TableConfig> = {
     files: [],
   },
   event_contacts: { name: 'event_contacts', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
+  message_templates: { name: 'message_templates', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
+  documents: {
+    name: 'documents',
+    jsonColumns: [],
+    boolColumns: [],
+    localOnly: ['local_uri'],
+    files: [
+      {
+        local: 'local_uri',
+        remote: 'storage_path',
+        bucket: 'documents',
+        store: 'path',
+        contentType: 'application/octet-stream',
+        ext: 'bin',
+        contentTypeColumn: 'mime_type',
+        fileNameColumn: 'file_name',
+        lazy: true,
+      },
+    ],
+    parentColumn: 'id',
+  },
+  document_links: { name: 'document_links', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
 };
+
+/** File extension for an upload: from the row's file name when the column says so. */
+export function fileExtension(f: FileColumn, row: Record<string, unknown>): string {
+  if (f.fileNameColumn) {
+    const m = /\.([A-Za-z0-9]{1,8})$/.exec(String(row[f.fileNameColumn] ?? ''));
+    if (m) return m[1].toLowerCase();
+  }
+  return f.ext;
+}
+
+/** MIME type for an upload: from the row when the column says so. */
+export function fileContentType(f: FileColumn, row: Record<string, unknown>): string {
+  const v = f.contentTypeColumn ? row[f.contentTypeColumn] : null;
+  return typeof v === 'string' && /^[\w.+-]+\/[\w.+-]+$/.test(v) ? v : f.contentType;
+}
 
 export type LocalRow = Record<string, unknown> & { id: string; updated_at: string };
 export type RemoteRow = Record<string, unknown> & { id: string; updated_at: string; server_updated_at?: string };

@@ -1,6 +1,7 @@
+import { nextOccurrence } from '@/features/reminders/recurrence';
 import { nowIso } from '@/lib/dates';
-import { uuid } from '@/lib/ids';
-import type { FollowUpReminder } from '@/types/models';
+import { derivedId, uuid } from '@/lib/ids';
+import type { FollowUpReminder, Recurrence } from '@/types/models';
 
 import { getDatabase } from '../client';
 import { emitChange } from '../events';
@@ -60,10 +61,10 @@ export async function countPendingReminders(db: Database = getDatabase()): Promi
 }
 
 export async function createReminder(
-  input: { contactId: string | null; title: string; notes?: string; dueAt: string },
+  input: { contactId: string | null; title: string; notes?: string; dueAt: string; recurrence?: Recurrence; id?: string },
   db: Database = getDatabase(),
 ): Promise<string> {
-  const id = uuid();
+  const id = input.id ?? uuid();
   await insertRow(
     'follow_up_reminders',
     {
@@ -74,6 +75,7 @@ export async function createReminder(
       due_at: input.dueAt,
       status: 'pending',
       completed_at: null,
+      recurrence: input.recurrence ?? 'none',
       notification_id: null,
     },
     db,
@@ -83,7 +85,7 @@ export async function createReminder(
 
 export async function updateReminder(
   id: string,
-  patch: Partial<Pick<FollowUpReminder, 'title' | 'notes' | 'dueAt' | 'status' | 'completedAt'>>,
+  patch: Partial<Pick<FollowUpReminder, 'title' | 'notes' | 'dueAt' | 'status' | 'completedAt' | 'recurrence'>>,
   db: Database = getDatabase(),
 ) {
   await updateRow(
@@ -95,13 +97,33 @@ export async function updateReminder(
       ...(patch.dueAt !== undefined ? { due_at: patch.dueAt } : {}),
       ...(patch.status !== undefined ? { status: patch.status } : {}),
       ...(patch.completedAt !== undefined ? { completed_at: patch.completedAt } : {}),
+      ...(patch.recurrence !== undefined ? { recurrence: patch.recurrence } : {}),
     },
     db,
   );
 }
 
-export const completeReminder = (id: string, db?: Database) =>
-  updateReminder(id, { status: 'done', completedAt: nowIso() }, db);
+/**
+ * Marks a reminder done. A recurring reminder also gets its next occurrence;
+ * the successor's id is derived from this reminder's id, so completing the
+ * same reminder on two offline devices yields one successor after sync.
+ * Returns the successor's id, if one was created.
+ */
+export async function completeReminder(id: string, db: Database = getDatabase(), now: Date = new Date()): Promise<string | null> {
+  const r = await getReminder(id, db);
+  if (!r || r.deletedAt) return null;
+  await updateReminder(id, { status: 'done', completedAt: now.toISOString() }, db);
+  const next = nextOccurrence(new Date(r.dueAt), r.recurrence, now);
+  if (!next) return null;
+  const nextId = derivedId(`${r.id}:next`);
+  const exists = await db.getFirstAsync<{ id: string }>('SELECT id FROM follow_up_reminders WHERE id = ?', [nextId]);
+  if (exists) return nextId;
+  await createReminder(
+    { id: nextId, contactId: r.contactId, title: r.title, notes: r.notes, dueAt: next.toISOString(), recurrence: r.recurrence },
+    db,
+  );
+  return nextId;
+}
 
 export const reopenReminder = (id: string, db?: Database) => updateReminder(id, { status: 'pending', completedAt: null }, db);
 

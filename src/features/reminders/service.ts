@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { contactsRepo, notesRepo, remindersRepo } from '@/db';
 import { displayName } from '@/lib/strings';
 import { getSettings } from '@/stores/settingsStore';
+import type { Recurrence } from '@/types/models';
 
 import {
   ACTION_DONE,
@@ -52,34 +53,46 @@ export async function createFollowUp(input: {
   title: string;
   notes?: string;
   dueAt: Date;
+  recurrence?: Recurrence;
 }): Promise<{ id: string; notified: boolean }> {
   const id = await remindersRepo.createReminder({
     contactId: input.contactId,
     title: input.title,
     notes: input.notes,
     dueAt: input.dueAt.toISOString(),
+    recurrence: input.recurrence,
   });
   const allowed = getSettings().remindersEnabled ? await ensureNotificationPermission() : false;
   if (allowed) await schedule(id);
   return { id, notified: allowed };
 }
 
-export async function editFollowUp(id: string, patch: { title?: string; notes?: string; dueAt?: Date }) {
+export async function editFollowUp(
+  id: string,
+  patch: { title?: string; notes?: string; dueAt?: Date; recurrence?: Recurrence },
+) {
   await remindersRepo.updateReminder(id, {
     title: patch.title,
     notes: patch.notes,
     dueAt: patch.dueAt?.toISOString(),
+    recurrence: patch.recurrence,
   });
   await schedule(id);
 }
 
-export async function completeFollowUp(id: string) {
-  await remindersRepo.completeReminder(id);
+/**
+ * Marks a follow-up done. A recurring one gets its next occurrence created and
+ * scheduled; the id of that successor (or null) is returned.
+ */
+export async function completeFollowUp(id: string): Promise<string | null> {
+  const nextId = await remindersRepo.completeReminder(id);
   await schedule(id);
+  if (nextId) await schedule(nextId);
   const r = await remindersRepo.getReminder(id);
   if (r?.contactId) {
     await notesRepo.logInteraction(r.contactId, 'reminder_done', `Follow-up done: ${r.title}`).catch(() => {});
   }
+  return nextId;
 }
 
 export async function reopenFollowUp(id: string) {

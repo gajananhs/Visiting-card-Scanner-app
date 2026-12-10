@@ -7,6 +7,8 @@ import type {
   ContactInteraction,
   ContactNote,
   DigitalCard,
+  DocumentItem,
+  MessageTemplate,
   EventContact,
   FollowUpReminder,
   NetworkingEvent,
@@ -45,10 +47,25 @@ export interface ContactRow {
   met_on: string | null;
   avatar_uri: string | null;
   raw_ocr_text: string;
+  lead_status?: string | null;
+  deal_value?: number | null;
+  deal_currency?: string | null;
+  status_changed_at?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
 }
+
+const LEAD_STATUSES = new Set([
+  'new',
+  'contacted',
+  'interested',
+  'qualified',
+  'proposal_sent',
+  'converted',
+  'not_interested',
+  'lost',
+]);
 
 export function mapContact(r: ContactRow): Contact {
   return {
@@ -81,6 +98,10 @@ export function mapContact(r: ContactRow): Contact {
     metOn: r.met_on,
     avatarUri: r.avatar_uri,
     rawOcrText: r.raw_ocr_text,
+    leadStatus: (LEAD_STATUSES.has(r.lead_status ?? '') ? r.lead_status : 'new') as Contact['leadStatus'],
+    dealValue: typeof r.deal_value === 'number' && Number.isFinite(r.deal_value) ? r.deal_value : null,
+    dealCurrency: r.deal_currency ?? '',
+    statusChangedAt: r.status_changed_at ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     deletedAt: r.deleted_at,
@@ -140,6 +161,7 @@ export interface NoteRow {
   audio_storage_path: string | null;
   duration_ms: number | null;
   transcript: string | null;
+  event_id?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -154,6 +176,7 @@ export const mapNote = (r: NoteRow): ContactNote => ({
   audioStoragePath: r.audio_storage_path,
   durationMs: r.duration_ms,
   transcript: r.transcript,
+  eventId: r.event_id ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
   deletedAt: r.deleted_at,
@@ -189,6 +212,7 @@ export interface ReminderRow {
   due_at: string;
   status: string;
   completed_at: string | null;
+  recurrence?: string | null;
   notification_id: string | null;
   created_at: string;
   updated_at: string;
@@ -203,6 +227,7 @@ export const mapReminder = (r: ReminderRow): FollowUpReminder => ({
   dueAt: r.due_at,
   status: r.status === 'done' ? 'done' : 'pending',
   completedAt: r.completed_at,
+  recurrence: r.recurrence === 'daily' || r.recurrence === 'weekly' || r.recurrence === 'monthly' ? r.recurrence : 'none',
   notificationId: r.notification_id,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -212,6 +237,9 @@ export const mapReminder = (r: ReminderRow): FollowUpReminder => ({
 export interface EventRow {
   id: string;
   name: string;
+  exhibition?: string | null;
+  category?: string | null;
+  notes?: string | null;
   location: string;
   description: string;
   starts_on: string | null;
@@ -224,8 +252,11 @@ export interface EventRow {
 export const mapEvent = (r: EventRow): NetworkingEvent => ({
   id: r.id,
   name: r.name,
+  exhibition: r.exhibition ?? '',
+  category: r.category ?? '',
   location: r.location,
   description: r.description,
+  notes: r.notes ?? '',
   startsOn: r.starts_on,
   endsOn: r.ends_on,
   createdAt: r.created_at,
@@ -294,3 +325,55 @@ export function mapCard(r: CardRow, defaults: { theme: CardTheme; fields: CardFi
     deletedAt: r.deleted_at,
   };
 }
+
+export interface TemplateRow {
+  id: string;
+  name: string;
+  channel: string;
+  subject: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export const mapTemplate = (r: TemplateRow): MessageTemplate => ({
+  id: r.id,
+  name: r.name,
+  channel: r.channel === 'whatsapp' || r.channel === 'email' ? r.channel : 'any',
+  subject: r.subject,
+  body: r.body,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+  deletedAt: r.deleted_at,
+});
+
+export interface DocumentRow {
+  id: string;
+  title: string;
+  category: string;
+  company: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  local_uri: string | null;
+  storage_path: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export const mapDocument = (r: DocumentRow): DocumentItem => ({
+  id: r.id,
+  title: r.title,
+  category: r.category,
+  company: r.company,
+  fileName: r.file_name,
+  mimeType: r.mime_type,
+  sizeBytes: r.size_bytes,
+  localUri: r.local_uri,
+  storagePath: r.storage_path,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+  deletedAt: r.deleted_at,
+});

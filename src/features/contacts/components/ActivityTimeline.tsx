@@ -2,7 +2,9 @@ import {
   CalendarDays,
   CheckCircle2,
   Download,
+  FileText,
   GitMerge,
+  Pencil,
   Mail,
   MessageCircle,
   MessageSquare,
@@ -10,6 +12,7 @@ import {
   Phone,
   ScanLine,
   Share2,
+  TrendingUp,
   UserPlus,
   Users,
   type LucideIcon,
@@ -35,6 +38,9 @@ const ICONS: Record<InteractionType, LucideIcon> = {
   reminder_done: CheckCircle2,
   event: CalendarDays,
   merged: GitMerge,
+  status_changed: TrendingUp,
+  updated: Pencil,
+  document: FileText,
 };
 
 export function ActivityTimeline({ items, limit = 12 }: { items: ContactInteraction[]; limit?: number }) {

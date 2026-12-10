@@ -24,6 +24,7 @@ import { contactsRepo, remindersRepo } from '@/db';
 import { ContactPickerSheet } from '@/features/reminders/components/ContactPickerSheet';
 import { DateTimeField } from '@/features/reminders/components/DateTimeField';
 import { quickDueOptions } from '@/features/reminders/grouping';
+import { RECURRENCE_LABELS, RECURRENCES } from '@/features/reminders/recurrence';
 import { createFollowUp, editFollowUp, removeFollowUp } from '@/features/reminders/service';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { haptics } from '@/lib/haptics';
@@ -38,6 +39,7 @@ const schema = z.object({
   notes: z.string().max(2000),
   dueAt: z.date({ message: 'Pick a date and time' }),
   contactId: z.string().nullable(),
+  recurrence: z.enum(['none', 'daily', 'weekly', 'monthly']),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -65,11 +67,13 @@ export default function EditReminderScreen() {
       notes: '',
       dueAt: quick.find((q) => q.key === 'tomorrow')?.date ?? new Date(),
       contactId: typeof params.contactId === 'string' ? params.contactId : null,
+      recurrence: 'none',
     },
   });
 
   const contactId = useWatch({ control, name: 'contactId' });
   const dueAt = useWatch({ control, name: 'dueAt' });
+  const recurrence = useWatch({ control, name: 'recurrence' });
 
   useEffect(() => {
     if (!editingId) return;
@@ -79,7 +83,7 @@ export default function EditReminderScreen() {
         goBack('/reminders');
         return;
       }
-      reset({ title: r.title, notes: r.notes, dueAt: new Date(r.dueAt), contactId: r.contactId });
+      reset({ title: r.title, notes: r.notes, dueAt: new Date(r.dueAt), contactId: r.contactId, recurrence: r.recurrence });
       setLoaded(true);
     });
   }, [editingId, reset]);
@@ -100,7 +104,12 @@ export default function EditReminderScreen() {
   const onSubmit = handleSubmit(async (values) => {
     try {
       if (editingId) {
-        await editFollowUp(editingId, { title: values.title, notes: values.notes, dueAt: values.dueAt });
+        await editFollowUp(editingId, {
+          title: values.title,
+          notes: values.notes,
+          dueAt: values.dueAt,
+          recurrence: values.recurrence,
+        });
         toast.success('Follow-up updated');
       } else {
         const { notified } = await createFollowUp({
@@ -108,6 +117,7 @@ export default function EditReminderScreen() {
           title: values.title,
           notes: values.notes,
           dueAt: values.dueAt,
+          recurrence: values.recurrence,
         });
         toast.success(notified ? 'Follow-up scheduled' : 'Follow-up saved (notifications are off)');
       }
@@ -199,6 +209,25 @@ export default function EditReminderScreen() {
           {pastDue ? (
             <Text variant="caption" color="warning" style={styles.warning}>
               This time is in the past — you will not get a notification.
+            </Text>
+          ) : null}
+        </View>
+
+        <View>
+          <GroupLabel title="Repeat" />
+          <View style={styles.chips}>
+            {RECURRENCES.map((r) => (
+              <Chip
+                key={r}
+                label={RECURRENCE_LABELS[r]}
+                selected={recurrence === r}
+                onPress={() => setValue('recurrence', r)}
+              />
+            ))}
+          </View>
+          {recurrence !== 'none' ? (
+            <Text variant="caption" color="textSecondary" style={styles.warning}>
+              When you mark it done, the next one is scheduled automatically.
             </Text>
           ) : null}
         </View>

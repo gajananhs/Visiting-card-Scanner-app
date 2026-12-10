@@ -1,9 +1,10 @@
 import { emptyDraft } from '@/features/contacts/draft';
-import type { Contact } from '@/types/models';
+import { DEFAULT_LEAD_FIELDS, type Contact } from '@/types/models';
 
 import { exportContactsCsv, guessMapping, parseCsv, rowsToRecords, safeCell } from '../csv';
 
 const contact = (over: Partial<Contact>): Contact => ({
+  ...DEFAULT_LEAD_FIELDS,
   ...emptyDraft(),
   id: 'c1',
   createdAt: '2026-03-01T10:00:00.000Z',
