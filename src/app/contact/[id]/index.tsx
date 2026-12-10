@@ -14,7 +14,6 @@ import {
   ListRow,
   Screen,
   ScreenHeader,
-  SegmentedControl,
   Text,
   goBack,
 } from '@/components/ui';
@@ -30,6 +29,7 @@ import { QuickActions } from '@/features/contacts/components/QuickActions';
 import { TagPickerSheet } from '@/features/contacts/components/TagPickerSheet';
 import { useContact, useDuplicatesOf } from '@/features/contacts/hooks';
 import { useContactActions } from '@/features/contacts/useContactActions';
+import { LeadPanel, LeadStatusBadge } from '@/features/leads/components/LeadPanel';
 import { removeFollowUp } from '@/features/reminders/service';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { formatDay } from '@/lib/dates';
@@ -38,9 +38,7 @@ import { displayName } from '@/lib/strings';
 import { actionSheet, confirm } from '@/stores/dialogStore';
 import { toast } from '@/stores/toastStore';
 import { useTheme } from '@/theme';
-import type { ContactSource, LeadRating } from '@/types/models';
-
-type LeadOption = LeadRating | 'none';
+import type { ContactSource } from '@/types/models';
 
 const SOURCE_LABELS: Record<ContactSource, string> = {
   scan: 'scanned card',
@@ -98,6 +96,10 @@ export default function ContactProfileScreen() {
   const subtitle = [contact.jobTitle, contact.department].filter(Boolean).join(', ');
   const hero = contact.avatarUri ?? images.find((i) => i.localUri && i.side === 'front')?.localUri ?? null;
   const pendingReminders = reminders.filter((r) => r.status === 'pending');
+  const nextFollowUp = pendingReminders.reduce<(typeof pendingReminders)[number] | null>(
+    (min, r) => (!min || r.dueAt < min.dueAt ? r : min),
+    null,
+  );
   const doneReminders = reminders.filter((r) => r.status === 'done').slice(0, 3);
   const metLine = [contact.metAt, contact.metOn ? formatDay(contact.metOn) : ''].filter(Boolean).join(' · ');
   const topDuplicate = duplicates[0];
@@ -107,10 +109,6 @@ export default function ContactProfileScreen() {
   const toggleFavorite = async () => {
     haptics.selection();
     await contactsRepo.setFavorite(id, !contact.isFavorite);
-  };
-
-  const setLead = async (value: LeadOption) => {
-    await contactsRepo.setLeadRating(id, value === 'none' ? null : value);
   };
 
   const remove = async () => {
@@ -193,6 +191,7 @@ export default function ContactProfileScreen() {
             ) : null}
           </View>
           <View style={styles.tagRow}>
+            <LeadStatusBadge status={contact.leadStatus} />
             <LeadBadge rating={contact.leadRating} />
             {tags.map((t) => (
               <Chip key={t.id} label={t.name} dotColor={t.color} size="sm" onPress={() => setTagSheet(true)} />
@@ -238,15 +237,11 @@ export default function ContactProfileScreen() {
         <ContactDetails contact={contact} actions={actions} />
 
         <ProfileSection title="Lead">
-          <SegmentedControl<LeadOption>
-            options={[
-              { label: 'None', value: 'none' },
-              { label: 'Hot', value: 'hot' },
-              { label: 'Warm', value: 'warm' },
-              { label: 'Cold', value: 'cold' },
-            ]}
-            value={contact.leadRating ?? 'none'}
-            onChange={(v) => void setLead(v)}
+          <LeadPanel
+            contact={contact}
+            nextFollowUp={nextFollowUp}
+            onAddFollowUp={addFollowUp}
+            onOpenFollowUp={(rid) => router.push({ pathname: '/reminders/edit', params: { id: rid } })}
           />
         </ProfileSection>
 

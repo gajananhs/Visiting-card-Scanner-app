@@ -32,11 +32,16 @@ export async function persistFile(sourceUri: string, area: FileArea, name: strin
   return target.uri;
 }
 
+/** Writes the file synchronously, so it is complete before the caller shares or reads it. */
 export function writeTextFile(area: FileArea, fileName: string, contents: string): string {
+  return writeBinaryFile(area, fileName, contents);
+}
+
+export function writeBinaryFile(area: FileArea, fileName: string, contents: string | Uint8Array): string {
   const file = new File(areaDir(area), fileName);
   if (file.exists) file.delete();
   file.create();
-  file.write(contents);
+  file.writeSync(contents);
   return file.uri;
 }
 

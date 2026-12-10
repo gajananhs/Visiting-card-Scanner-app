@@ -1,5 +1,6 @@
 import { contactsRepo, getDatabase, notesRepo, tagsRepo } from '@/db';
-import type { ContactDraft, ContactSource } from '@/types/models';
+import { PIPELINE_RANK } from '@/features/leads/status';
+import type { Contact, ContactDraft, ContactSource } from '@/types/models';
 
 import type { ImportRecord } from './csv';
 import { planImport, type DuplicateStrategy } from './plan';
@@ -16,6 +17,20 @@ const SOURCE_LABEL: Partial<Record<ContactSource, string>> = {
   import_csv: 'Imported from a CSV file',
   import_device: 'Imported from phone contacts',
 };
+
+/**
+ * Applies imported pipeline fields. On a merge the status only moves forward
+ * and an existing deal value is never overwritten, so nothing is lost.
+ */
+async function applyLead(id: string, lead: ImportRecord['lead'], current: Pick<Contact, 'leadStatus' | 'dealValue'> | null) {
+  if (!lead) return;
+  if (lead.status && (!current || PIPELINE_RANK[lead.status] > PIPELINE_RANK[current.leadStatus])) {
+    await contactsRepo.writeLeadStatus(id, lead.status, undefined, 'Status set by import');
+  }
+  if (lead.dealValue !== undefined && (!current || current.dealValue === null)) {
+    await contactsRepo.setDealValue(id, lead.dealValue, lead.dealCurrency ?? '');
+  }
+}
 
 /** Plans and writes an import. Progress is reported as (done, total). */
 export async function importRecords(
@@ -62,10 +77,12 @@ export async function importRecords(
         if (action.type === 'create') {
           const created = await contactsRepo.createContact({ ...action.record.draft, source: opts.source });
           if (action.record.tags.length) await tagsRepo.setContactTags(created.id, await tagIds(action.record.tags));
+          await applyLead(created.id, action.record.lead, null);
           await notesRepo.logInteraction(created.id, 'imported', summary);
           result.created++;
         } else {
           await contactsRepo.updateContact(action.targetId, action.merged);
+          await applyLead(action.targetId, action.record.lead, existing.find((c) => c.id === action.targetId) ?? null);
           if (action.record.tags.length) {
             const current = (await tagsRepo.tagsForContact(action.targetId)).map((t) => t.id);
             const next = await tagIds(action.record.tags);

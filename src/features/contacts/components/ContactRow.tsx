@@ -2,7 +2,8 @@ import { Star } from 'lucide-react-native';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Avatar, Text } from '@/components/ui';
+import { Avatar, Badge, Text } from '@/components/ui';
+import { LEAD_STATUS_LABELS, LEAD_STATUS_TONE } from '@/features/leads/status';
 import { displayName } from '@/lib/strings';
 import { useTheme } from '@/theme';
 import type { ContactListItem } from '@/types/models';
@@ -29,7 +30,7 @@ export const ContactRow = memo(function ContactRow({ contact: c, onPress, onLong
       onPress={() => onPress(c)}
       onLongPress={onLongPress ? () => onLongPress(c) : undefined}
       accessibilityRole="button"
-      accessibilityLabel={[name, subtitle, c.isFavorite ? 'favourite' : ''].filter(Boolean).join(', ')}
+      accessibilityLabel={[name, subtitle, c.leadStatus !== 'new' ? LEAD_STATUS_LABELS[c.leadStatus] : '', c.isFavorite ? 'favourite' : ''].filter(Boolean).join(', ')}
       accessibilityState={{ selected: !!selected }}
       style={({ pressed }) => [
         styles.row,
@@ -69,7 +70,10 @@ export const ContactRow = memo(function ContactRow({ contact: c, onPress, onLong
           </View>
         ) : null}
       </View>
-      <LeadBadge rating={c.leadRating} />
+      <View style={styles.badges}>
+        {c.leadStatus !== 'new' ? <Badge label={LEAD_STATUS_LABELS[c.leadStatus]} tone={LEAD_STATUS_TONE[c.leadStatus]} /> : null}
+        <LeadBadge rating={c.leadRating} compact />
+      </View>
     </Pressable>
   );
 });
@@ -77,6 +81,7 @@ export const ContactRow = memo(function ContactRow({ contact: c, onPress, onLong
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 10, minHeight: 66 },
   body: { flex: 1, gap: 2 },
+  badges: { alignItems: 'flex-end', gap: 4 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   flexShrink: { flexShrink: 1 },
   tags: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 3 },

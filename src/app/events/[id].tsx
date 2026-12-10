@@ -1,6 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import {
+  Building,
   CalendarDays,
+  Check,
   FileDown,
   MapPin,
   MoreHorizontal,
@@ -14,6 +16,7 @@ import { StyleSheet, View } from 'react-native';
 
 import {
   Avatar,
+  Badge,
   Button,
   Card,
   Chip,
@@ -31,8 +34,11 @@ import {
 import { goBack } from '@/components/ui/ScreenHeader';
 import { contactsRepo, eventsRepo } from '@/db';
 import { LEAD_LABELS } from '@/features/contacts/labels';
+import { EXPORT_FORMAT_LABELS, type ExportFormat } from '@/features/data/exportModel';
 import { exportContacts } from '@/features/data/exportService';
 import { countByLead, filterByLead, formatEventDates, type LeadFilter } from '@/features/events/format';
+import { LeadStatusBadge, pickLeadStatus } from '@/features/leads/components/LeadPanel';
+import { LEAD_STATUS_LABELS, countByStatus } from '@/features/leads/status';
 import { ContactPickerSheet } from '@/features/reminders/components/ContactPickerSheet';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { haptics } from '@/lib/haptics';
@@ -41,23 +47,19 @@ import { actionSheet, confirm } from '@/stores/dialogStore';
 import { useScanStore } from '@/stores/scanStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { toast } from '@/stores/toastStore';
-import { useTheme, type Theme } from '@/theme';
-import type { ContactListItem, LeadRating } from '@/types/models';
+import { useTheme } from '@/theme';
+import type { ContactListItem, LeadRating, LeadStatus } from '@/types/models';
 
 const FILTERS: { value: LeadFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'hot', label: 'Hot' },
-  { value: 'warm', label: 'Warm' },
-  { value: 'cold', label: 'Cold' },
-  { value: 'unrated', label: 'Unrated' },
+  { value: 'all', label: 'Any priority' },
+  { value: 'hot', label: LEAD_LABELS.hot },
+  { value: 'warm', label: LEAD_LABELS.warm },
+  { value: 'cold', label: LEAD_LABELS.cold },
+  { value: 'unrated', label: 'Not set' },
 ];
 
-function leadColor(theme: Theme, rating: LeadRating | null): { fg: string; bg: string } {
-  if (rating === 'hot') return { fg: theme.colors.danger, bg: theme.colors.dangerSoft };
-  if (rating === 'warm') return { fg: theme.colors.warning, bg: theme.colors.warningSoft };
-  if (rating === 'cold') return { fg: theme.colors.info, bg: theme.colors.infoSoft };
-  return { fg: theme.colors.textTertiary, bg: theme.colors.surfaceMuted };
-}
+/** Dashboard tiles; tapping one filters the list to that status. */
+const DASHBOARD: LeadStatus[] = ['new', 'contacted', 'interested', 'qualified', 'converted'];
 
 export default function EventDetailScreen() {
   const theme = useTheme();
@@ -65,6 +67,9 @@ export default function EventDetailScreen() {
   const activeEventId = useSettingsStore((s) => s.activeEventId);
   const setSetting = useSettingsStore((s) => s.set);
   const [filter, setFilter] = useState<LeadFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<LeadStatus | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -75,9 +80,24 @@ export default function EventDetailScreen() {
     ['contacts', 'event_contacts', 'contact_tags', 'contact_card_images'],
   );
 
+  const { data: followUps } = useLiveQuery(
+    () => eventsRepo.eventFollowUpStats(id),
+    [id],
+    ['follow_up_reminders', 'event_contacts', 'contacts'],
+  );
+
   const all = contacts ?? [];
   const counts = countByLead(all);
-  const visible = filterByLead(all, filter);
+  const statusCounts = countByStatus(all);
+  const visible = filterByLead(all, filter).filter((c) => !statusFilter || c.leadStatus === statusFilter);
+  const chosen = visible.filter((c) => selected.has(c.id));
+  const toggleSelected = (cid: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(cid)) next.delete(cid);
+      else next.add(cid);
+      return next;
+    });
   const active = activeEventId === id;
 
   if (!loading && !event) {
@@ -96,13 +116,13 @@ export default function EventDetailScreen() {
 
   const rate = async (c: ContactListItem) => {
     const choice = await actionSheet({
-      title: `Rate ${displayName(c)}`,
+      title: `Priority for ${displayName(c)}`,
       message: 'How promising is this lead?',
       options: [
-        { label: 'Hot', value: 'hot', description: 'Ready to talk business' },
-        { label: 'Warm', value: 'warm', description: 'Interested, needs nurturing' },
-        { label: 'Cold', value: 'cold', description: 'Low priority' },
-        ...(c.leadRating ? [{ label: 'Clear rating', value: 'clear' }] : []),
+        { label: LEAD_LABELS.hot, value: 'hot', description: 'Ready to talk business' },
+        { label: LEAD_LABELS.warm, value: 'warm', description: 'Interested, needs nurturing' },
+        { label: LEAD_LABELS.cold, value: 'cold', description: 'Low priority' },
+        ...(c.leadRating ? [{ label: 'Clear priority', value: 'clear' }] : []),
       ],
     });
     if (!choice) return;
@@ -115,11 +135,13 @@ export default function EventDetailScreen() {
       title: displayName(c),
       options: [
         { label: 'Open contact', value: 'open' },
-        { label: 'Set lead rating', value: 'rate' },
+        { label: 'Set status', value: 'status', description: LEAD_STATUS_LABELS[c.leadStatus] },
+        { label: 'Set priority', value: 'rate' },
         { label: 'Remove from event', value: 'remove', destructive: true },
       ],
     });
     if (choice === 'open') router.push({ pathname: '/contact/[id]', params: { id: c.id } });
+    if (choice === 'status') await pickLeadStatus(c.id, c.leadStatus);
     if (choice === 'rate') await rate(c);
     if (choice === 'remove') {
       await eventsRepo.removeContactFromEvent(id, c.id);
@@ -150,15 +172,33 @@ export default function EventDetailScreen() {
     }
   };
 
-  const exportLeads = async () => {
+  const exportLeads = async (only?: ContactListItem[]) => {
     if (!event) return;
+    const list = only ?? visible;
+    const format = (await actionSheet({
+      title: only ? `Export ${pluralize(list.length, 'selected lead')}` : `Export ${pluralize(list.length, 'lead')}`,
+      message: 'Includes status, priority, deal value, follow-ups and notes. Your personal event notes are not exported.',
+      options: (['xlsx', 'csv', 'vcf'] as ExportFormat[]).map((f) => ({
+        label: EXPORT_FORMAT_LABELS[f],
+        value: f,
+        description:
+          f === 'xlsx' ? 'Leads, notes & activity, event summary' : f === 'csv' ? 'One sheet, any CRM' : 'Contact cards only',
+      })),
+    })) as ExportFormat | null;
+    if (!format) return;
     setExporting(true);
     try {
-      const n = await exportContacts('csv', {
-        contacts: visible,
-        fileBase: `${event.name}${filter !== 'all' ? `-${filter}` : ''}-leads`,
+      const filtered = filter !== 'all' || statusFilter;
+      const n = await exportContacts(format, {
+        contacts: list,
+        eventId: id,
+        fileBase: `${event.name}${only ? '-selected' : filtered ? '-filtered' : ''}-leads`,
       });
       toast.success(`Exported ${pluralize(n, 'lead')}`);
+      if (only) {
+        setSelecting(false);
+        setSelected(new Set());
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Export failed');
     } finally {
@@ -200,11 +240,30 @@ export default function EventDetailScreen() {
                   </Text>
                 </View>
               ) : null}
+              {event.exhibition ? (
+                <View style={styles.meta}>
+                  <Building size={14} color={theme.colors.textSecondary} />
+                  <Text variant="footnote" color="textSecondary">
+                    {event.exhibition}
+                  </Text>
+                </View>
+              ) : null}
+              {event.category ? <Badge label={event.category} /> : null}
             </View>
             {event.description ? (
               <Text variant="subhead" color="textSecondary" style={styles.description}>
                 {event.description}
               </Text>
+            ) : null}
+            {event.notes ? (
+              <Card style={styles.notes}>
+                <Text variant="caption" color="textTertiary">
+                  Personal notes · not exported
+                </Text>
+                <Text variant="subhead" selectable>
+                  {event.notes}
+                </Text>
+              </Card>
             ) : null}
           </View>
 
@@ -223,26 +282,60 @@ export default function EventDetailScreen() {
 
           <Button label="Scan cards at this event" icon={ScanLine} variant="accent" size="lg" fullWidth onPress={startScanning} />
 
-          <View style={styles.stats}>
-            {(['hot', 'warm', 'cold'] as const).map((r) => {
-              const col = leadColor(theme, r);
-              return (
-                <View key={r} style={[styles.stat, { backgroundColor: col.bg, borderRadius: theme.radii.lg }]}>
-                  <Text variant="title2" style={{ color: col.fg }} tabular>
-                    {counts[r]}
-                  </Text>
-                  <Text variant="caption" weight="semibold" style={{ color: col.fg }}>
-                    {LEAD_LABELS[r]}
-                  </Text>
-                </View>
-              );
-            })}
+          <View accessibilityRole="summary">
+            <GroupLabel title="Dashboard" />
+            <View style={styles.grid}>
+              <StatTile
+                label="Total"
+                value={statusCounts.all}
+                selected={statusFilter === null}
+                onPress={() => setStatusFilter(null)}
+              />
+              {DASHBOARD.map((st) => (
+                <StatTile
+                  key={st}
+                  label={LEAD_STATUS_LABELS[st]}
+                  value={statusCounts[st]}
+                  selected={statusFilter === st}
+                  onPress={() => setStatusFilter(statusFilter === st ? null : st)}
+                />
+              ))}
+            </View>
+            <Card style={styles.followUps}>
+              <Text variant="subhead" weight="semibold">
+                {pluralize(followUps?.pending ?? 0, 'pending follow-up')}
+              </Text>
+              {followUps?.overdue ? <Badge label={`${followUps.overdue} overdue`} tone="danger" /> : null}
+              {statusCounts.proposal_sent ? (
+                <Text variant="footnote" color="textSecondary">
+                  {statusCounts.proposal_sent} proposals out
+                </Text>
+              ) : null}
+            </Card>
           </View>
 
           <View>
             <View style={styles.sectionHead}>
-              <GroupLabel title={`Contacts · ${counts.all}`} style={styles.noMargin} />
-              <Button label="Add existing" icon={UserPlus} size="sm" variant="ghost" onPress={() => setPickerOpen(true)} />
+              <GroupLabel
+                title={statusFilter ? `${LEAD_STATUS_LABELS[statusFilter]} · ${visible.length}` : `Contacts · ${counts.all}`}
+                style={styles.noMargin}
+              />
+              <View style={styles.headActions}>
+                {all.length ? (
+                  <Button
+                    label={selecting ? 'Done' : 'Select'}
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => {
+                      setSelecting(!selecting);
+                      setSelected(new Set());
+                    }}
+                  />
+                ) : null}
+                {!selecting ? (
+                  <Button label="Add existing" icon={UserPlus} size="sm" variant="ghost" onPress={() => setPickerOpen(true)} />
+                ) : null}
+              </View>
             </View>
             <View style={styles.filters}>
               {FILTERS.map((f) => (
@@ -259,35 +352,55 @@ export default function EventDetailScreen() {
               <EmptyState
                 compact
                 icon={Users}
-                title={all.length === 0 ? 'No contacts yet' : 'No contacts with this rating'}
+                title={all.length === 0 ? 'No contacts yet' : 'No contacts match these filters'}
                 message={all.length === 0 ? 'Scan cards at the event, or add contacts you already have.' : undefined}
               />
             ) : (
               <ListGroup>
                 {visible.map((c) => {
-                  const col = leadColor(theme, c.leadRating);
+                  const isChosen = selected.has(c.id);
+                  const sub = [c.leadRating ? `${LEAD_LABELS[c.leadRating]} priority` : '', c.jobTitle, c.company]
+                    .filter(Boolean)
+                    .join(' · ');
                   return (
                     <ListRow
                       key={c.id}
                       title={displayName(c)}
-                      subtitle={[c.jobTitle, c.company].filter(Boolean).join(' · ') || undefined}
-                      leading={<Avatar name={displayName(c)} uri={c.avatarUri ?? c.thumbnailUri} size={38} />}
-                      onPress={() => router.push({ pathname: '/contact/[id]', params: { id: c.id } })}
-                      onLongPress={() => void contactMenu(c)}
-                      accessibilityHint="Long press for more options"
+                      subtitle={sub || undefined}
+                      leading={
+                        selecting ? (
+                          <View
+                            style={[
+                              styles.check,
+                              {
+                                borderColor: isChosen ? theme.colors.accent : theme.colors.borderStrong,
+                                backgroundColor: isChosen ? theme.colors.accent : 'transparent',
+                              },
+                            ]}
+                          >
+                            {isChosen ? <Check size={14} color={theme.colors.onAccent} strokeWidth={3} /> : null}
+                          </View>
+                        ) : (
+                          <Avatar name={displayName(c)} uri={c.avatarUri ?? c.thumbnailUri} size={38} />
+                        )
+                      }
+                      onPress={() =>
+                        selecting ? toggleSelected(c.id) : router.push({ pathname: '/contact/[id]', params: { id: c.id } })
+                      }
+                      onLongPress={selecting ? undefined : () => void contactMenu(c)}
+                      accessibilityHint={selecting ? (isChosen ? 'Selected' : 'Not selected') : 'Long press for more options'}
                       trailing={
-                        <ScalePressable
-                          onPress={() => void rate(c)}
-                          haptic="selection"
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Lead rating: ${c.leadRating ? LEAD_LABELS[c.leadRating] : 'not rated'}. Change`}
-                          style={[styles.lead, { backgroundColor: col.bg }]}
-                        >
-                          <Text variant="caption" weight="semibold" style={{ color: col.fg }}>
-                            {c.leadRating ? LEAD_LABELS[c.leadRating] : 'Rate'}
-                          </Text>
-                        </ScalePressable>
+                        selecting ? undefined : (
+                          <ScalePressable
+                            onPress={() => void pickLeadStatus(c.id, c.leadStatus)}
+                            haptic="selection"
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Status: ${LEAD_STATUS_LABELS[c.leadStatus]}. Change`}
+                          >
+                            <LeadStatusBadge status={c.leadStatus} />
+                          </ScalePressable>
+                        )
                       }
                     />
                   );
@@ -296,12 +409,23 @@ export default function EventDetailScreen() {
             )}
           </View>
 
-          {all.length > 0 ? (
+          {selecting ? (
             <Button
-              label={filter === 'all' ? 'Export leads (CSV)' : `Export ${filter} leads (CSV)`}
+              label={chosen.length ? `Export ${pluralize(chosen.length, 'selected lead')}` : 'Select leads to export'}
+              icon={FileDown}
+              variant="accent"
+              fullWidth
+              disabled={!chosen.length}
+              loading={exporting}
+              onPress={() => void exportLeads(chosen)}
+            />
+          ) : all.length > 0 ? (
+            <Button
+              label={visible.length === all.length ? 'Export leads' : `Export ${pluralize(visible.length, 'filtered lead')}`}
               icon={FileDown}
               variant="secondary"
               fullWidth
+              disabled={!visible.length}
               loading={exporting}
               onPress={() => void exportLeads()}
             />
@@ -324,16 +448,57 @@ export default function EventDetailScreen() {
   );
 }
 
+function StatTile({
+  label,
+  value,
+  selected,
+  onPress,
+}: {
+  label: string;
+  value: number;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <ScalePressable
+      onPress={onPress}
+      haptic="selection"
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${label}: ${value}`}
+      style={[
+        styles.tile,
+        {
+          backgroundColor: selected ? theme.colors.accentSoft : theme.colors.surface,
+          borderColor: selected ? theme.colors.accent : theme.colors.border,
+          borderRadius: theme.radii.lg,
+        },
+      ]}
+    >
+      <Text variant="title3" tabular color={selected ? 'accent' : 'text'}>
+        {value}
+      </Text>
+      <Text variant="caption" color={selected ? 'accent' : 'textSecondary'} numberOfLines={1}>
+        {label}
+      </Text>
+    </ScalePressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { gap: 18, paddingTop: 4 },
   hero: { gap: 6 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   description: { marginTop: 4 },
-  stats: { flexDirection: 'row', gap: 10 },
-  stat: { flex: 1, alignItems: 'center', paddingVertical: 14, gap: 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { width: '31.5%', flexGrow: 1, alignItems: 'center', paddingVertical: 12, gap: 2, borderWidth: StyleSheet.hairlineWidth },
+  followUps: { marginTop: 10, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
+  notes: { gap: 4, marginTop: 8 },
+  headActions: { flexDirection: 'row', alignItems: 'center' },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   noMargin: { marginBottom: 0, marginTop: 0 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  lead: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, minWidth: 52, alignItems: 'center' },
 });

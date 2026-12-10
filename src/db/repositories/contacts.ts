@@ -4,7 +4,7 @@ import { normalizeForMatch } from '@/lib/strings';
 import type { Contact, ContactDraft, ContactListItem, LeadRating, LeadStatus, Tag } from '@/types/models';
 
 import { normalizeDraft } from '@/features/contacts/draft';
-import { LEAD_STATUS_LABELS } from '@/features/leads/status';
+import { LEAD_STATUS_LABELS, PIPELINE_RANK } from '@/features/leads/status';
 
 import { getDatabase } from '../client';
 import { emitChange } from '../events';
@@ -232,8 +232,25 @@ export async function setLeadRating(id: string, rating: Contact['leadRating'], d
   await updateRow('contacts', id, { lead_rating: rating }, db);
 }
 
-/** Moves a lead along the pipeline and records it on the timeline. No-op if unchanged. */
+/**
+ * Sets the pipeline status and logs the change on the timeline. A no-op
+ * (returns false) when the status is unchanged.
+ */
 export async function setLeadStatus(
+  id: string,
+  status: LeadStatus,
+  db: Database = getDatabase(),
+  summary?: string,
+): Promise<boolean> {
+  let changed = false;
+  await db.withTransactionAsync(async () => {
+    changed = await writeLeadStatus(id, status, db, summary);
+  });
+  return changed;
+}
+
+/** Same as setLeadStatus but without its own transaction, for callers that already hold one (import). */
+export async function writeLeadStatus(
   id: string,
   status: LeadStatus,
   db: Database = getDatabase(),
@@ -242,14 +259,12 @@ export async function setLeadStatus(
   const row = await db.getFirstAsync<{ lead_status: string }>('SELECT lead_status FROM contacts WHERE id = ?', [id]);
   if (!row || row.lead_status === status) return false;
   const at = nowIso();
-  await db.withTransactionAsync(async () => {
-    await updateRow('contacts', id, { lead_status: status, status_changed_at: at }, db);
-    await insertRow(
-      'contact_interactions',
-      { id: uuid(), contact_id: id, type: 'status_changed', summary: summary ?? `Status changed to ${LEAD_STATUS_LABELS[status]}`, occurred_at: at },
-      db,
-    );
-  });
+  await updateRow('contacts', id, { lead_status: status, status_changed_at: at }, db);
+  await insertRow(
+    'contact_interactions',
+    { id: uuid(), contact_id: id, type: 'status_changed', summary: summary ?? `Status changed to ${LEAD_STATUS_LABELS[status]}`, occurred_at: at },
+    db,
+  );
   return true;
 }
 
@@ -357,16 +372,6 @@ export async function mergeContacts(
   emitChange('contacts', 'contact_tags', 'event_contacts', 'document_links');
 }
 
-const PIPELINE_RANK: Record<LeadStatus, number> = {
-  new: 0,
-  contacted: 1,
-  interested: 2,
-  not_interested: 2,
-  qualified: 3,
-  lost: 3,
-  proposal_sent: 4,
-  converted: 5,
-};
 
 /**
  * Lead fields after a merge: the further-along status wins (ties keep the

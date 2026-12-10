@@ -50,6 +50,22 @@ export const LEAD_STATUS_TONE: Record<LeadStatus, StatusTone> = {
   lost: 'danger',
 };
 
+/**
+ * How far along the pipeline a status is. Used when two records disagree
+ * (merge, import): the further-along status wins. Outcomes rank with the
+ * stage they usually follow.
+ */
+export const PIPELINE_RANK: Record<LeadStatus, number> = {
+  new: 0,
+  contacted: 1,
+  interested: 2,
+  not_interested: 2,
+  qualified: 3,
+  lost: 3,
+  proposal_sent: 4,
+  converted: 5,
+};
+
 /** Statuses where the deal is still being worked. */
 export const OPEN_STATUSES: readonly LeadStatus[] = ['new', 'contacted', 'interested', 'qualified', 'proposal_sent'];
 

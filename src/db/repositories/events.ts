@@ -126,3 +126,19 @@ export async function eventCaptureTimes(eventId: string, db: Database = getDatab
   );
   return new Map(rows.map((r) => [r.contact_id, r.created_at]));
 }
+
+/** Event names per contact, for exports. */
+export async function eventNamesByContact(contactIds: string[], db: Database = getDatabase()): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (let i = 0; i < contactIds.length; i += 400) {
+    const ids = contactIds.slice(i, i + 400);
+    const rows = await db.getAllAsync<{ contact_id: string; name: string }>(
+      `SELECT ec.contact_id, e.name FROM event_contacts ec JOIN networking_events e ON e.id = ec.event_id
+       WHERE ec.contact_id IN (${ids.map(() => '?').join(',')}) AND ec.deleted_at IS NULL AND e.deleted_at IS NULL
+       ORDER BY e.starts_on`,
+      ids,
+    );
+    for (const r of rows) out.set(r.contact_id, [...(out.get(r.contact_id) ?? []), r.name]);
+  }
+  return out;
+}

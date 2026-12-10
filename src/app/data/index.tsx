@@ -1,10 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
-import { BookUser, FileSpreadsheet, FileText, ShieldCheck, Smartphone, Upload } from 'lucide-react-native';
+import { BookUser, FileSpreadsheet, FileText, ShieldCheck, Sheet, Smartphone, Upload } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { GroupLabel, ListGroup, ListRow, Screen, ScreenHeader, Text } from '@/components/ui';
 import { contactsRepo } from '@/db';
+import type { ExportFormat } from '@/features/data/exportModel';
 import { exportContacts, getLastExport, type LastExport } from '@/features/data/exportService';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { relativeTime } from '@/lib/dates';
@@ -14,7 +15,7 @@ import { useTheme } from '@/theme';
 
 export default function DataScreen() {
   const theme = useTheme();
-  const [busy, setBusy] = useState<'csv' | 'vcf' | null>(null);
+  const [busy, setBusy] = useState<ExportFormat | null>(null);
   const [last, setLast] = useState<LastExport | null>(null);
   const { data: count } = useLiveQuery(() => contactsRepo.countContacts(), [], ['contacts']);
 
@@ -24,7 +25,7 @@ export default function DataScreen() {
     }, []),
   );
 
-  const doExport = async (kind: 'csv' | 'vcf') => {
+  const doExport = async (kind: ExportFormat) => {
     if (busy) return;
     setBusy(kind);
     try {
@@ -60,11 +61,20 @@ export default function DataScreen() {
       <ListGroup>
         <ListRow
           title={busy === 'csv' ? 'Preparing CSV…' : 'Export as CSV'}
-          subtitle="For Excel, Google Sheets, Zoho or any CRM"
+          subtitle="For Google Sheets, Zoho or any CRM. Includes lead status and notes"
           icon={FileSpreadsheet}
           iconTint={theme.colors.success}
           iconBackground={theme.colors.successSoft}
           onPress={total ? () => void doExport('csv') : undefined}
+          chevron={!!total}
+        />
+        <ListRow
+          title={busy === 'xlsx' ? 'Preparing Excel…' : 'Export as Excel (.xlsx)'}
+          subtitle="Contacts plus a notes & activity sheet"
+          icon={Sheet}
+          iconTint={theme.colors.success}
+          iconBackground={theme.colors.successSoft}
+          onPress={total ? () => void doExport('xlsx') : undefined}
           chevron={!!total}
         />
         <ListRow
@@ -81,8 +91,8 @@ export default function DataScreen() {
       <GroupLabel title="Import" style={styles.spaced} />
       <ListGroup>
         <ListRow
-          title="Import a CSV file"
-          subtitle="Google Contacts, Outlook, LinkedIn, Zoho, CamCard…"
+          title="Import a spreadsheet"
+          subtitle="CSV or Excel (.xlsx): Google Contacts, Outlook, LinkedIn, Zoho, CamCard…"
           icon={Upload}
           chevron
           onPress={() => router.push({ pathname: '/data/import', params: { source: 'csv' } })}

@@ -29,4 +29,5 @@ export const SOCIAL_KIND_LABELS: Record<SocialKind, string> = {
   other: 'Other',
 };
 
-export const LEAD_LABELS: Record<LeadRating, string> = { hot: 'Hot', warm: 'Warm', cold: 'Cold' };
+/** Lead priority. Stored as hot / warm / cold; shown as High / Medium / Low. */
+export const LEAD_LABELS: Record<LeadRating, string> = { hot: 'High', warm: 'Medium', cold: 'Low' };

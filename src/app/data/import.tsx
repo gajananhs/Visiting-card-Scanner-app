@@ -21,14 +21,13 @@ import { FieldPickerSheet } from '@/features/data/components/FieldPickerSheet';
 import {
   guessMapping,
   IMPORT_FIELD_LABELS,
-  parseCsv,
   rowsToRecords,
   type ColumnMapping,
   type ImportRecord,
   type ParsedCsv,
 } from '@/features/data/csv';
 import { loadDeviceContacts, requestDeviceContacts } from '@/features/data/deviceContacts';
-import { pickTextFile } from '@/features/data/files';
+import { pickSpreadsheet, pickTextFile } from '@/features/data/files';
 import { importRecords, planImport, summarizePlan, type DuplicateStrategy, type ImportResult, type PlannedAction } from '@/features/data/importer';
 import { importVcfText } from '@/features/data/vcf';
 import { haptics } from '@/lib/haptics';
@@ -42,7 +41,7 @@ type Source = 'csv' | 'vcf' | 'device';
 type Step = 'loading' | 'mapping' | 'preview' | 'importing' | 'done' | 'error' | 'denied';
 
 const TITLES: Record<Source, string> = {
-  csv: 'Import CSV',
+  csv: 'Import spreadsheet',
   vcf: 'Import vCard',
   device: 'Phone contacts',
 };
@@ -99,21 +98,28 @@ export default function ImportScreen() {
           if (!cancelled) showPreview(recs);
           return;
         }
-        const file = await pickTextFile(source);
-        if (cancelled) return;
-        if (!file) {
-          goBack('/data');
-          return;
-        }
-        setFileName(file.name);
         if (source === 'vcf') {
+          const file = await pickTextFile('vcf');
+          if (cancelled) return;
+          if (!file) {
+            goBack('/data');
+            return;
+          }
+          setFileName(file.name);
           const recs = importVcfText(file.text, defaultCountry);
           if (recs.length === 0) throw new Error('No contacts were found in this file. Is it a vCard (.vcf) file?');
           showPreview(recs);
         } else {
-          const csv = parseCsv(file.text);
+          const file = await pickSpreadsheet();
+          if (cancelled) return;
+          if (!file) {
+            goBack('/data');
+            return;
+          }
+          setFileName(file.name);
+          const csv = file.table;
           if (csv.headers.length === 0 || csv.rows.length === 0) {
-            throw new Error('This CSV file is empty or has no header row.');
+            throw new Error('This file is empty or has no header row.');
           }
           setParsed(csv);
           setMapping(guessMapping(csv.headers));

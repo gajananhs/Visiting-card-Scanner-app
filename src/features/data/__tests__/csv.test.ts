@@ -53,8 +53,40 @@ describe('exportContactsCsv', () => {
     expect(col('Mobile')).toBe('+91 98765 43210'); // mobile sorted first
     expect(col('Phone 2')).toBe('080 4123 4567');
     expect(col('Notes')).toBe('Line one\nLine "two"');
-    expect(col('Lead rating')).toBe('hot');
+    expect(col('Priority')).toBe('High');
+    expect(col('Lead status')).toBe('New');
     expect(col('Created')).toBe('2026-03-01');
+  });
+
+  it('includes lead, follow-up, event and meeting-note columns', () => {
+    const csv = exportContactsCsv(
+      [
+        {
+          ...contact({ fullName: 'Lead Person', leadRating: 'warm' }),
+          leadStatus: 'proposal_sent',
+          dealValue: 150000,
+          dealCurrency: 'INR',
+          nextFollowUpAt: '2026-12-20T09:00:00',
+        },
+      ],
+      new Map(),
+      new Map([['c1', { events: ['Expo A', 'Expo B'], meetingNotes: ['2026-12-01: Wants a demo'] }]]),
+    );
+    const parsed = parseCsv(csv);
+    const col = (name: string) => parsed.rows[0][parsed.headers.indexOf(name)];
+    expect(col('Priority')).toBe('Medium');
+    expect(col('Lead status')).toBe('Proposal sent');
+    expect(col('Deal value')).toBe('150000');
+    expect(col('Currency')).toBe('INR');
+    expect(col('Next follow-up')).toBe('2026-12-20');
+    expect(col('Events')).toBe('Expo A, Expo B');
+    expect(col('Meeting notes')).toBe('2026-12-01: Wants a demo');
+  });
+
+  it('re-imports its own priority column', () => {
+    const m = guessMapping(['Full name', 'Priority', 'Lead status']);
+    expect(m['Priority']).toBe('leadRating');
+    expect(m['Lead status']).not.toBe('leadRating');
   });
 
   it('neutralises formulas in exported cells', () => {

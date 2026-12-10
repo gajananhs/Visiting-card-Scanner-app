@@ -106,3 +106,27 @@ export async function interactionsForContact(
   );
   return rows.map(mapInteraction);
 }
+
+/** Notes and activity for many contacts at once (exports). Chunked to stay under SQLite's variable limit. */
+export async function notesAndActivityFor(
+  contactIds: string[],
+  db: Database = getDatabase(),
+): Promise<{ notes: ContactNote[]; activity: ContactInteraction[] }> {
+  const notes: ContactNote[] = [];
+  const activity: ContactInteraction[] = [];
+  for (let i = 0; i < contactIds.length; i += 400) {
+    const ids = contactIds.slice(i, i + 400);
+    const marks = ids.map(() => '?').join(',');
+    const n = await db.getAllAsync<NoteRow>(
+      `SELECT * FROM contact_notes WHERE contact_id IN (${marks}) AND deleted_at IS NULL ORDER BY created_at`,
+      ids,
+    );
+    const a = await db.getAllAsync<InteractionRow>(
+      `SELECT * FROM contact_interactions WHERE contact_id IN (${marks}) AND deleted_at IS NULL ORDER BY occurred_at`,
+      ids,
+    );
+    notes.push(...n.map(mapNote));
+    activity.push(...a.map(mapInteraction));
+  }
+  return { notes, activity };
+}

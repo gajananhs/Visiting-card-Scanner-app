@@ -3,7 +3,11 @@ import Papa from 'papaparse';
 
 import { emptyDraft, formatAddress, hasMeaningfulContent, normalizeDraft } from '@/features/contacts/draft';
 import { socialKindOfUrl } from '@/features/vcard';
-import type { Contact, ContactDraft, ContactSource, EmailKind, LeadRating, PhoneKind, SocialKind, Tag } from '@/types/models';
+import { LEAD_LABELS } from '@/features/contacts/labels';
+import { LEAD_STATUS_LABELS, parseLeadStatus } from '@/features/leads/status';
+import type { Contact, ContactDraft, ContactSource, EmailKind, LeadRating, LeadStatus, PhoneKind, SocialKind, Tag } from '@/types/models';
+
+import type { XlsxCell } from './xlsx';
 
 /* --------------------------------- export --------------------------------- */
 
@@ -27,11 +31,33 @@ export const EXPORT_COLUMNS = [
   'PIN',
   'Country',
   'Tags',
-  'Lead rating',
+  'Priority',
+  'Lead status',
+  'Deal value',
+  'Currency',
+  'Next follow-up',
+  'Events',
   'Met at',
   'Notes',
+  'Meeting notes',
   'Created',
 ] as const;
+
+/** Data that lives outside the contact row but belongs in an export. */
+export interface ExportExtras {
+  tags?: Tag[];
+  events?: string[];
+  /** Already formatted, oldest first. */
+  meetingNotes?: string[];
+}
+
+/** yyyy-mm-dd in the device's time zone. */
+export function localDay(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 const PHONE_LIKE = /^\+?[\d\s().-]+$/;
 
@@ -62,11 +88,15 @@ function sortedPhones(c: Contact): string[] {
   return [...c.phones].sort((a, b) => rank[a.kind] - rank[b.kind]).map((p) => p.value);
 }
 
-export function contactToCsvRow(c: Contact, tags: Tag[] = []): string[] {
+/**
+ * One export row, typed: the deal value stays a number so spreadsheets can sum it.
+ * Column order matches EXPORT_COLUMNS.
+ */
+export function contactToExportCells(c: Contact & { nextFollowUpAt?: string | null }, extras: ExportExtras = {}): XlsxCell[] {
   const phones = sortedPhones(c);
   const emails = c.emails.map((e) => e.value);
   const linkedin = c.socials.find((s) => s.kind === 'linkedin')?.value ?? '';
-  const extras = c.customFields.filter((f) => f.value).map((f) => `${f.label}: ${f.value}`);
+  const extraFields = c.customFields.filter((f) => f.value).map((f) => `${f.label}: ${f.value}`);
   return [
     c.fullName,
     c.firstName,
@@ -86,17 +116,31 @@ export function contactToCsvRow(c: Contact, tags: Tag[] = []): string[] {
     c.address.state,
     c.address.postalCode,
     c.address.country,
-    tags.map((t) => t.name).join(', '),
-    c.leadRating ?? '',
+    (extras.tags ?? []).map((t) => t.name).join(', '),
+    c.leadRating ? LEAD_LABELS[c.leadRating] : '',
+    LEAD_STATUS_LABELS[c.leadStatus] ?? '',
+    c.dealValue,
+    c.dealValue !== null ? c.dealCurrency : '',
+    localDay(c.nextFollowUpAt),
+    (extras.events ?? []).join(', '),
     c.metAt,
-    [c.notes, ...extras].filter(Boolean).join('\n'),
-    c.createdAt ? c.createdAt.slice(0, 10) : '',
-  ].map(safeCell);
+    [c.notes, ...extraFields].filter(Boolean).join('\n'),
+    (extras.meetingNotes ?? []).join('\n'),
+    localDay(c.createdAt),
+  ];
+}
+
+export function contactToCsvRow(c: Contact & { nextFollowUpAt?: string | null }, tags: Tag[] = [], extras: Omit<ExportExtras, 'tags'> = {}): string[] {
+  return contactToExportCells(c, { ...extras, tags }).map((v) => safeCell(v === null || v === undefined ? '' : String(v)));
 }
 
 /** CSV with a UTF-8 BOM so Excel opens Hindi / Tamil / accented names correctly. */
-export function exportContactsCsv(contacts: Contact[], tagsByContact: Map<string, Tag[]> = new Map()): string {
-  const rows = contacts.map((c) => contactToCsvRow(c, tagsByContact.get(c.id) ?? []));
+export function exportContactsCsv(
+  contacts: (Contact & { nextFollowUpAt?: string | null })[],
+  tagsByContact: Map<string, Tag[]> = new Map(),
+  extrasByContact: Map<string, Omit<ExportExtras, 'tags'>> = new Map(),
+): string {
+  const rows = contacts.map((c) => contactToCsvRow(c, tagsByContact.get(c.id) ?? [], extrasByContact.get(c.id)));
   const csv = Papa.unparse({ fields: [...EXPORT_COLUMNS], data: rows }, { newline: '\r\n', quotes: false });
   return `\uFEFF${csv}\r\n`;
 }
@@ -148,7 +192,10 @@ export type ImportField =
   | 'notes'
   | 'tags'
   | 'metAt'
-  | 'leadRating';
+  | 'leadRating'
+  | 'leadStatus'
+  | 'dealValue'
+  | 'dealCurrency';
 
 export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
   fullName: 'Full name',
@@ -181,7 +228,10 @@ export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
   notes: 'Notes',
   tags: 'Tags / labels',
   metAt: 'Met at',
-  leadRating: 'Lead rating',
+  leadRating: 'Priority',
+  leadStatus: 'Lead status',
+  dealValue: 'Deal value',
+  dealCurrency: 'Deal currency',
 };
 
 export type ColumnMapping = Record<string, ImportField | null>;
@@ -220,7 +270,10 @@ const SYNONYMS: [RegExp, ImportField][] = [
   [/^(notes?|description|comments?|remarks)$/, 'notes'],
   [/^(tags?|labels|categories|category|group membership|groups)$/, 'tags'],
   [/^(met at|event|source event|where we met)$/, 'metAt'],
-  [/^(lead rating|rating|lead status|temperature)$/, 'leadRating'],
+  [/^(lead rating|rating|priority|lead priority|temperature)$/, 'leadRating'],
+  [/^(lead status|status|stage|pipeline stage|deal stage)$/, 'leadStatus'],
+  [/^(deal value|deal amount|deal size|amount|opportunity value|value)$/, 'dealValue'],
+  [/^(currency|deal currency)$/, 'dealCurrency'],
 ];
 
 /**
@@ -253,6 +306,9 @@ export function guessMapping(headers: string[]): ColumnMapping {
     'tags',
     'metAt',
     'leadRating',
+    'leadStatus',
+    'dealValue',
+    'dealCurrency',
     'linkedin',
   ]);
   const mapping: ColumnMapping = {};
@@ -281,6 +337,16 @@ export function guessMapping(headers: string[]): ColumnMapping {
 export interface ImportRecord {
   draft: ContactDraft;
   tags: string[];
+  /** Pipeline fields, kept off the draft; applied after the contact is saved. */
+  lead?: { status?: LeadStatus; dealValue?: number; dealCurrency?: string };
+}
+
+/** "₹1,50,000", "1 500.50", "USD 2500" → number; anything else → undefined. */
+export function parseAmount(raw: string): number | undefined {
+  const cleaned = raw.replace(/[^\d.,-]/g, '').replace(/,/g, '');
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return undefined;
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0 && n < 1e12 ? Math.round(n * 100) / 100 : undefined;
 }
 
 const PHONE_KIND_WORDS: [RegExp, PhoneKind][] = [
@@ -340,6 +406,7 @@ export function rowToRecord(
 ): ImportRecord {
   const d = emptyDraft({ source });
   const tags: string[] = [];
+  const lead: NonNullable<ImportRecord['lead']> = {};
   let middle = '';
   let addressText = '';
 
@@ -435,6 +502,19 @@ export function rowToRecord(
       case 'leadRating':
         d.leadRating = leadOf(raw);
         break;
+      case 'leadStatus':
+        lead.status = parseLeadStatus(raw) ?? undefined;
+        break;
+      case 'dealValue':
+        lead.dealValue = parseAmount(raw);
+        if (!lead.dealCurrency) {
+          const code = /\b([A-Z]{3})\b/.exec(raw.toUpperCase())?.[1] ?? (raw.includes('₹') ? 'INR' : raw.includes('$') ? 'USD' : raw.includes('€') ? 'EUR' : raw.includes('£') ? 'GBP' : undefined);
+          if (code) lead.dealCurrency = code;
+        }
+        break;
+      case 'dealCurrency':
+        if (/^[A-Za-z]{3}$/.test(raw)) lead.dealCurrency = raw.toUpperCase();
+        break;
       default:
         break;
     }
@@ -443,7 +523,8 @@ export function rowToRecord(
   if (middle) d.firstName = [d.firstName, middle].filter(Boolean).join(' ');
   if (!d.fullName) d.fullName = [d.prefix, d.firstName, d.lastName].filter(Boolean).join(' ');
   if (addressText && !formatAddress(d.address)) d.address.street = addressText;
-  return { draft: normalizeDraft(d), tags: Array.from(new Set(tags)) };
+  const hasLead = lead.status !== undefined || lead.dealValue !== undefined;
+  return { draft: normalizeDraft(d), tags: Array.from(new Set(tags)), ...(hasLead ? { lead } : {}) };
 }
 
 /** Converts CSV rows to contact records, dropping rows with no usable data. */

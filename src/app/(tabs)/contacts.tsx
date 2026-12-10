@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ArrowUpDown, CalendarDays, MoreHorizontal, Plus, SearchX, Star, Users } from 'lucide-react-native';
+import { ArrowUpDown, CalendarDays, MoreHorizontal, Plus, SearchX, SlidersHorizontal, Star, Users } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,8 @@ import { contactsRepo, eventsRepo, tagsRepo } from '@/db';
 import { dialUrl, openExternal } from '@/features/contacts/actions';
 import { ContactRow } from '@/features/contacts/components/ContactRow';
 import { buildSections, type ContactSection } from '@/features/contacts/sections';
+import { LeadFilterSheet } from '@/features/leads/components/LeadFilterSheet';
+import { EMPTY_LEAD_FILTERS, activeFilterCount, leadFiltersToQuery, type LeadFilters } from '@/features/leads/filters';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { displayName, pluralize } from '@/lib/strings';
 import { actionSheet, confirm } from '@/stores/dialogStore';
@@ -54,6 +56,10 @@ export default function ContactsScreen() {
   const [query, setQuery] = useState('');
   const search = useDebounced(query.trim(), 150);
   const [selectedFilter, setFilter] = useState<Filter>({ kind: 'all' });
+  const [leadFilters, setLeadFilters] = useState<LeadFilters>(EMPTY_LEAD_FILTERS);
+  const [filterSheet, setFilterSheet] = useState(false);
+  const leadFilterCount = activeFilterCount(leadFilters);
+  const leadKey = JSON.stringify(leadFilters);
   const { data: tags = [], loading: tagsLoading } = useLiveQuery(() => tagsRepo.listTags(), [], ['tags', 'contact_tags']);
   const { data: events = [], loading: eventsLoading } = useLiveQuery(
     () => eventsRepo.listEvents(),
@@ -69,16 +75,22 @@ export default function ContactsScreen() {
   const filterKey = filter.kind === 'tag' || filter.kind === 'event' ? `${filter.kind}:${filter.id}` : filter.kind;
 
   const { data: contacts, loading } = useLiveQuery(
-    () =>
-      contactsRepo.listContacts({
+    () => {
+      const lead = leadFiltersToQuery(leadFilters);
+      const recent = filter.kind === 'recent' ? new Date(Date.now() - 7 * 86_400_000).toISOString() : undefined;
+      // Both "This week" and a captured range can apply: the narrower (later) start wins.
+      const createdAfter = [recent, lead.createdAfter].filter(Boolean).sort().pop();
+      return contactsRepo.listContacts({
         search,
         sort,
         favoritesOnly: filter.kind === 'favorites',
         tagId: filter.kind === 'tag' ? filter.id : null,
         eventId: filter.kind === 'event' ? filter.id : null,
-        createdAfter: filter.kind === 'recent' ? new Date(Date.now() - 7 * 86_400_000).toISOString() : undefined,
-      }),
-    [search, sort, filterKey],
+        ...lead,
+        createdAfter,
+      });
+    },
+    [search, sort, filterKey, leadKey],
     ['contacts', 'contact_tags', 'tags', 'contact_card_images', 'event_contacts'],
   );
   const { data: total = 0 } = useLiveQuery(() => contactsRepo.countContacts(), [], ['contacts']);
@@ -193,6 +205,12 @@ export default function ContactsScreen() {
             style={styles.chipScroller}
             keyboardShouldPersistTaps="handled"
           >
+            <Chip
+              label={leadFilterCount ? `Filters · ${leadFilterCount}` : 'Filters'}
+              icon={SlidersHorizontal}
+              selected={leadFilterCount > 0}
+              onPress={() => setFilterSheet(true)}
+            />
             <Chip label="All" selected={filter.kind === 'all'} onPress={() => setFilter({ kind: 'all' })} />
             <Chip
               label="Favourites"
@@ -279,7 +297,14 @@ export default function ContactsScreen() {
                     title="No matches"
                     message={search ? `Nothing found for “${search}”.` : 'No contacts match this filter yet.'}
                     actionLabel={search ? 'Scan a new card' : 'Show all'}
-                    onAction={search ? () => router.push('/scan/camera') : () => setFilter({ kind: 'all' })}
+                    onAction={
+                      search
+                        ? () => router.push('/scan/camera')
+                        : () => {
+                            setFilter({ kind: 'all' });
+                            setLeadFilters(EMPTY_LEAD_FILTERS);
+                          }
+                    }
                   />
                 }
               />
@@ -296,6 +321,12 @@ export default function ContactsScreen() {
           </View>
         </>
       )}
+      <LeadFilterSheet
+        visible={filterSheet}
+        onClose={() => setFilterSheet(false)}
+        value={leadFilters}
+        onApply={setLeadFilters}
+      />
     </View>
   );
 }
