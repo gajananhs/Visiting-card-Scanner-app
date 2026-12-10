@@ -107,6 +107,9 @@ function RootNavigator() {
         <Stack.Screen name="contact/new" options={modal} />
         <Stack.Screen name="contact/[id]/edit" options={modal} />
         <Stack.Screen name="contact/[id]/note" options={modal} />
+        <Stack.Screen name="contact/[id]/activity" options={modal} />
+        <Stack.Screen name="contact/[id]/message" options={modal} />
+        <Stack.Screen name="templates" options={modal} />
         <Stack.Screen name="contact/merge" options={modal} />
         <Stack.Screen name="reminders/edit" options={modal} />
         <Stack.Screen name="events/edit" options={modal} />

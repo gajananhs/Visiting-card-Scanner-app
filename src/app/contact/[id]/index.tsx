@@ -130,6 +130,11 @@ export default function ContactProfileScreen() {
       title: name,
       options: [
         { label: 'Edit details', value: 'edit' },
+        ...(actions.can.whatsapp
+          ? [{ label: 'WhatsApp from a template', value: 'wa-template', description: 'Review, then send in WhatsApp' }]
+          : []),
+        ...(actions.can.email ? [{ label: 'Email from a template', value: 'email-template' }] : []),
+        { label: 'Log a call, meeting or message', value: 'log' },
         { label: 'Share as vCard', value: 'share', description: 'Send to WhatsApp, email or any app' },
         { label: 'Save to phone contacts', value: 'phone' },
         { label: 'Add follow-up reminder', value: 'remind' },
@@ -138,6 +143,9 @@ export default function ContactProfileScreen() {
       ],
     });
     if (choice === 'edit') router.push({ pathname: '/contact/[id]/edit', params: { id } });
+    if (choice === 'wa-template') router.push({ pathname: '/contact/[id]/message', params: { id, channel: 'whatsapp' } });
+    if (choice === 'email-template') router.push({ pathname: '/contact/[id]/message', params: { id, channel: 'email' } });
+    if (choice === 'log') router.push({ pathname: '/contact/[id]/activity', params: { id } });
     if (choice === 'share') await actions.share();
     if (choice === 'phone') await actions.saveToPhone();
     if (choice === 'remind') addFollowUp();
@@ -300,11 +308,18 @@ export default function ContactProfileScreen() {
           </ProfileSection>
         ) : null}
 
-        {activity.length ? (
-          <ProfileSection title="Activity">
+        <ProfileSection
+          title="Activity"
+          actions={[{ label: 'Log', onPress: () => router.push({ pathname: '/contact/[id]/activity', params: { id } }) }]}
+        >
+          {activity.length ? (
             <ActivityTimeline items={activity} />
-          </ProfileSection>
-        ) : null}
+          ) : (
+            <Text variant="subhead" color="textTertiary">
+              Log calls, meetings and messages to keep a history with this contact.
+            </Text>
+          )}
+        </ProfileSection>
 
         <Text variant="caption" color="textTertiary" align="center" style={styles.meta}>
           Added {formatDay(contact.createdAt)} from {SOURCE_LABELS[contact.source]}

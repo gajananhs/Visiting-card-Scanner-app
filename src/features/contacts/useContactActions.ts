@@ -61,14 +61,14 @@ export function useContactActions(contact: Contact | null | undefined) {
       async call(phone?: PhoneEntry) {
         const p = phone ?? (await pickPhone('Call', phones));
         if (!p) return;
-        if (await openExternal(dialUrl(p, country))) log('call', `Called ${p.value}`);
+        if (await openExternal(dialUrl(p, country))) log('call', `Opened the dialer for ${p.value}`);
         else toast.error('This device cannot make calls');
       },
 
       async whatsapp(phone?: PhoneEntry) {
         const p = phone ?? (await pickPhone('WhatsApp', waPhones));
         if (!p) return;
-        if (await openExternal(whatsappUrl(p, country))) log('whatsapp', `WhatsApp message to ${p.value}`);
+        if (await openExternal(whatsappUrl(p, country))) log('whatsapp', `Opened WhatsApp chat with ${p.value}`);
         else toast.error('Could not open WhatsApp');
       },
 
@@ -84,7 +84,7 @@ export function useContactActions(contact: Contact | null | undefined) {
           }
         }
         if (!to) return;
-        if (await openExternal(emailUrl(to))) log('email', `Emailed ${to}`);
+        if (await openExternal(emailUrl(to))) log('email', `Opened an email to ${to}`);
         else toast.error('No email app is set up on this device');
       },
 

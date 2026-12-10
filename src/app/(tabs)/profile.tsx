@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import {
   Bell,
+  BellRing,
   CalendarDays,
   Cloud,
   CloudOff,
@@ -9,12 +10,12 @@ import {
   Info,
   LifeBuoy,
   LogOut,
+  MessageSquareText,
   Palette,
   ScanText,
   ShieldCheck,
   Sparkles,
   Tag,
-  BellRing,
 } from 'lucide-react-native';
 import { Linking, StyleSheet, View } from 'react-native';
 
@@ -144,7 +145,8 @@ export default function ProfileScreen() {
         <ListRow icon={BellRing} title="Follow-ups" chevron onPress={() => router.push('/reminders')} />
         <ListRow icon={CalendarDays} title="Events" chevron onPress={() => router.push('/events')} />
         <ListRow icon={Tag} title="Tags" chevron onPress={() => router.push('/tags')} />
-        <ListRow icon={FileSpreadsheet} title="Import & export" subtitle="CSV, vCard, phone contacts" chevron onPress={() => router.push('/data')} />
+        <ListRow icon={MessageSquareText} title="Message templates" subtitle="WhatsApp and email" chevron onPress={() => router.push('/templates')} />
+        <ListRow icon={FileSpreadsheet} title="Import & export" subtitle="Excel, CSV, vCard, phone contacts" chevron onPress={() => router.push('/data')} />
       </ListGroup>
 
       <GroupLabel title="Preferences" style={styles.group} />

@@ -1,14 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Mic, Square, Trash2 } from 'lucide-react-native';
+import { CalendarDays, Mic, Pause, Play, Square, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Button, Card, Screen, ScreenHeader, ScalePressable, SegmentedControl, Text, TextField } from '@/components/ui';
-import { notesRepo } from '@/db';
+import { Button, Card, Chip, GroupLabel, Screen, ScreenHeader, ScalePressable, SegmentedControl, Text, TextField } from '@/components/ui';
+import { eventsRepo, notesRepo } from '@/db';
 import { MODAL_EDGES, useContact } from '@/features/contacts/hooks';
 import { VoiceNotePlayer, formatDuration } from '@/features/notes/VoiceNotePlayer';
 import { MAX_VOICE_NOTE_MS, useVoiceRecorder } from '@/features/notes/useVoiceRecorder';
+import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { haptics } from '@/lib/haptics';
 import { uuid } from '@/lib/ids';
 import { displayName } from '@/lib/strings';
@@ -27,15 +28,28 @@ const PLACEHOLDERS: Record<Exclude<Mode, 'voice'>, string> = {
 
 export default function NoteComposerScreen() {
   const theme = useTheme();
-  const { id, kind } = useLocalSearchParams<{ id: string; kind?: string }>();
+  const { id, kind, eventId: eventParam } = useLocalSearchParams<{ id: string; kind?: string; eventId?: string }>();
   const { data: contact } = useContact(id);
   const aiEnabled = useSettingsStore((s) => s.aiEnabled);
+  const activeEventId = useSettingsStore((s) => s.activeEventId);
+  const { data: contactEvents = [] } = useLiveQuery(
+    () => eventsRepo.eventsForContact(id),
+    [id],
+    ['event_contacts', 'networking_events'],
+  );
+  // Link to the event the note was opened from, else the active event if this contact is in it.
+  const [chosenEvent, setChosenEvent] = useState<string | null | undefined>(undefined);
+  const defaultEvent =
+    (typeof eventParam === 'string' && contactEvents.some((e) => e.id === eventParam) ? eventParam : null) ??
+    (activeEventId && contactEvents.some((e) => e.id === activeEventId) ? activeEventId : null);
+  const eventId = chosenEvent === undefined ? defaultEvent : chosenEvent;
   const [mode, setMode] = useState<Mode>(kind === 'voice' || kind === 'meeting' ? kind : 'text');
   const [body, setBody] = useState('');
   const [saving, setSaving] = useState(false);
   const voice = useVoiceRecorder();
 
-  const busyRecording = voice.phase === 'recording';
+  const busyRecording = voice.phase === 'recording' || voice.phase === 'paused';
+  const paused = voice.phase === 'paused';
   const hasUnsaved = body.trim().length > 0 || voice.phase !== 'idle';
 
   const close = async () => {
@@ -46,6 +60,12 @@ export default function NoteComposerScreen() {
     const clip = busyRecording ? await voice.stop().catch(() => null) : voice.clip;
     if (clip) deleteFileQuietly(clip.uri);
     router.back();
+  };
+
+  const togglePause = () => {
+    haptics.tap();
+    if (paused) voice.resume();
+    else voice.pause();
   };
 
   const toggleRecording = async () => {
@@ -77,13 +97,20 @@ export default function NoteComposerScreen() {
         }
         const audioLocalUri = await persistFile(clip.uri, 'audio', `voice-${uuid()}`, 'm4a');
         deleteFileQuietly(clip.uri);
-        await notesRepo.addNote({ contactId: id, kind: 'voice', body: body.trim(), audioLocalUri, durationMs: Math.round(clip.durationMs) });
+        await notesRepo.addNote({
+          contactId: id,
+          kind: 'voice',
+          body: body.trim(),
+          audioLocalUri,
+          durationMs: Math.round(clip.durationMs),
+          eventId,
+        });
       } else {
         if (!body.trim()) {
           toast.error('Write a note first');
           return;
         }
-        await notesRepo.addNote({ contactId: id, kind: mode, body });
+        await notesRepo.addNote({ contactId: id, kind: mode, body, eventId });
       }
       haptics.success();
       router.back();
@@ -124,6 +151,25 @@ export default function NoteComposerScreen() {
         style={styles.segment}
       />
 
+      {contactEvents.length ? (
+        <View style={styles.eventPicker}>
+          <GroupLabel title="Taken at" style={styles.noMargin} />
+          <View style={styles.chips}>
+            <Chip label="No event" size="sm" selected={!eventId} onPress={() => setChosenEvent(null)} />
+            {contactEvents.slice(0, 6).map((e) => (
+              <Chip
+                key={e.id}
+                label={e.name}
+                icon={CalendarDays}
+                size="sm"
+                selected={eventId === e.id}
+                onPress={() => setChosenEvent(e.id)}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
       {mode === 'voice' ? (
         <Animated.View entering={FadeIn.duration(180)} style={styles.voice}>
           <Card style={styles.recorderCard}>
@@ -131,8 +177,10 @@ export default function NoteComposerScreen() {
               {formatDuration(voice.durationMs)}
             </Text>
             <Text variant="footnote" color="textTertiary" align="center">
-              {busyRecording
-                ? 'Recording… tap to stop'
+              {paused
+                ? 'Paused · resume or stop'
+                : busyRecording
+                ? 'Recording… pause or stop'
                 : voice.phase === 'recorded'
                   ? 'Recorded. Listen back, then save.'
                   : `Tap to record · up to ${MAX_VOICE_NOTE_MS / 60000} minutes`}
@@ -168,24 +216,38 @@ export default function NoteComposerScreen() {
                 </ScalePressable>
               </View>
             ) : (
-              <ScalePressable
-                onPress={toggleRecording}
-                haptic={false}
-                scaleTo={0.92}
-                accessibilityRole="button"
-                accessibilityLabel={busyRecording ? 'Stop recording' : 'Start recording'}
-                style={[
-                  styles.recordButton,
-                  { backgroundColor: busyRecording ? theme.colors.danger : theme.colors.accent },
-                  theme.shadows.md,
-                ]}
-              >
+              <View style={styles.controls}>
                 {busyRecording ? (
-                  <Square size={26} color="#fff" fill="#fff" />
-                ) : (
-                  <Mic size={30} color={theme.colors.onAccent} strokeWidth={2.2} />
-                )}
-              </ScalePressable>
+                  <ScalePressable
+                    onPress={togglePause}
+                    haptic={false}
+                    accessibilityRole="button"
+                    accessibilityLabel={paused ? 'Resume recording' : 'Pause recording'}
+                    style={[styles.smallButton, { backgroundColor: theme.colors.surfaceMuted }]}
+                  >
+                    {paused ? <Play size={22} color={theme.colors.text} /> : <Pause size={22} color={theme.colors.text} />}
+                  </ScalePressable>
+                ) : null}
+                <ScalePressable
+                  onPress={toggleRecording}
+                  haptic={false}
+                  scaleTo={0.92}
+                  accessibilityRole="button"
+                  accessibilityLabel={busyRecording ? 'Stop recording' : 'Start recording'}
+                  style={[
+                    styles.recordButton,
+                    { backgroundColor: busyRecording ? theme.colors.danger : theme.colors.accent },
+                    theme.shadows.md,
+                  ]}
+                >
+                  {busyRecording ? (
+                    <Square size={26} color="#fff" fill="#fff" />
+                  ) : (
+                    <Mic size={30} color={theme.colors.onAccent} strokeWidth={2.2} />
+                  )}
+                </ScalePressable>
+                {busyRecording ? <View style={styles.smallButton} /> : null}
+              </View>
             )}
           </Card>
 
@@ -228,6 +290,11 @@ const styles = StyleSheet.create({
   recorderCard: { alignItems: 'center', gap: 6, paddingVertical: 28 },
   levels: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 52, marginVertical: 16 },
   bar: { width: 4, borderRadius: 2 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 22 },
+  smallButton: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  eventPicker: { gap: 8, marginBottom: 18 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  noMargin: { marginTop: 0, marginBottom: 0 },
   recordButton: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   playback: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
   trash: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },

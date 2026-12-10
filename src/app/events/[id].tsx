@@ -32,7 +32,8 @@ import {
   ToggleRow,
 } from '@/components/ui';
 import { goBack } from '@/components/ui/ScreenHeader';
-import { contactsRepo, eventsRepo } from '@/db';
+import { contactsRepo, eventsRepo, notesRepo } from '@/db';
+import { NotesList } from '@/features/contacts/components/NotesList';
 import { LEAD_LABELS } from '@/features/contacts/labels';
 import { EXPORT_FORMAT_LABELS, type ExportFormat } from '@/features/data/exportModel';
 import { exportContacts } from '@/features/data/exportService';
@@ -41,6 +42,7 @@ import { LeadStatusBadge, pickLeadStatus } from '@/features/leads/components/Lea
 import { LEAD_STATUS_LABELS, countByStatus } from '@/features/leads/status';
 import { ContactPickerSheet } from '@/features/reminders/components/ContactPickerSheet';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
+import { formatDateTime } from '@/lib/dates';
 import { haptics } from '@/lib/haptics';
 import { displayName, pluralize } from '@/lib/strings';
 import { actionSheet, confirm } from '@/stores/dialogStore';
@@ -85,6 +87,10 @@ export default function EventDetailScreen() {
     [id],
     ['follow_up_reminders', 'event_contacts', 'contacts'],
   );
+
+  const { data: eventNotes = [] } = useLiveQuery(() => notesRepo.notesForEvent(id), [id], ['contact_notes']);
+  const { data: captured } = useLiveQuery(() => eventsRepo.eventCaptureTimes(id), [id], ['event_contacts']);
+  const [showAllNotes, setShowAllNotes] = useState(false);
 
   const all = contacts ?? [];
   const counts = countByLead(all);
@@ -135,12 +141,16 @@ export default function EventDetailScreen() {
       title: displayName(c),
       options: [
         { label: 'Open contact', value: 'open' },
+        { label: 'Add note', value: 'note', description: 'Linked to this event' },
+        { label: 'Record voice note', value: 'voice' },
         { label: 'Set status', value: 'status', description: LEAD_STATUS_LABELS[c.leadStatus] },
         { label: 'Set priority', value: 'rate' },
         { label: 'Remove from event', value: 'remove', destructive: true },
       ],
     });
     if (choice === 'open') router.push({ pathname: '/contact/[id]', params: { id: c.id } });
+    if (choice === 'note') router.push({ pathname: '/contact/[id]/note', params: { id: c.id, eventId: id } });
+    if (choice === 'voice') router.push({ pathname: '/contact/[id]/note', params: { id: c.id, eventId: id, kind: 'voice' } });
     if (choice === 'status') await pickLeadStatus(c.id, c.leadStatus);
     if (choice === 'rate') await rate(c);
     if (choice === 'remove') {
@@ -359,7 +369,12 @@ export default function EventDetailScreen() {
               <ListGroup>
                 {visible.map((c) => {
                   const isChosen = selected.has(c.id);
-                  const sub = [c.leadRating ? `${LEAD_LABELS[c.leadRating]} priority` : '', c.jobTitle, c.company]
+                  const at = captured?.get(c.id);
+                  const sub = [
+                    c.leadRating ? `${LEAD_LABELS[c.leadRating]} priority` : '',
+                    c.company || c.jobTitle,
+                    at ? `added ${formatDateTime(at)}` : '',
+                  ]
                     .filter(Boolean)
                     .join(' · ');
                   return (
@@ -408,6 +423,29 @@ export default function EventDetailScreen() {
               </ListGroup>
             )}
           </View>
+
+          {eventNotes.length ? (
+            <View>
+              <View style={styles.sectionHead}>
+                <GroupLabel title={`Notes taken here · ${eventNotes.length}`} style={styles.noMargin} />
+                {eventNotes.length > 3 ? (
+                  <Button
+                    label={showAllNotes ? 'Show fewer' : 'Show all'}
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => setShowAllNotes(!showAllNotes)}
+                  />
+                ) : null}
+              </View>
+              <NotesList
+                notes={showAllNotes ? eventNotes : eventNotes.slice(0, 3)}
+                about={(n) => {
+                  const c = all.find((x) => x.id === n.contactId);
+                  return c ? displayName(c) : 'Contact';
+                }}
+              />
+            </View>
+          ) : null}
 
           {selecting ? (
             <Button

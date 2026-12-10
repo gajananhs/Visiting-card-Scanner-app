@@ -16,7 +16,8 @@ const KIND_META = {
   voice: { icon: Mic, label: 'Voice note' },
 } as const;
 
-export function NotesList({ notes }: { notes: ContactNote[] }) {
+/** `about` adds a name to each note, e.g. the contact when listing an event's notes. */
+export function NotesList({ notes, about }: { notes: ContactNote[]; about?: (note: ContactNote) => string }) {
   const theme = useTheme();
 
   const menu = async (note: ContactNote) => {
@@ -40,6 +41,7 @@ export function NotesList({ notes }: { notes: ContactNote[] }) {
             <View style={styles.head}>
               <Icon size={14} color={theme.colors.textTertiary} />
               <Text variant="caption" color="textTertiary">
+                {about ? `${about(n)} · ` : ''}
                 {meta.label} · {formatDateTime(n.createdAt)}
               </Text>
             </View>

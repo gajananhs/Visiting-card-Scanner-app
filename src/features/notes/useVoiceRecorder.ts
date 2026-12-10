@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export const MAX_VOICE_NOTE_MS = 10 * 60 * 1000;
 const LEVEL_BARS = 36;
 
-export type RecorderPhase = 'idle' | 'recording' | 'recorded';
+export type RecorderPhase = 'idle' | 'recording' | 'paused' | 'recorded';
 
 export interface RecordedClip {
   uri: string;
@@ -36,6 +36,11 @@ export function useVoiceRecorder() {
   const [clip, setClip] = useState<RecordedClip | null>(null);
   const [levels, setLevels] = useState<number[]>(() => Array(LEVEL_BARS).fill(0.08));
   const durationRef = useRef(0);
+  const phaseRef = useRef<RecorderPhase>('idle');
+  const [pausedMs, setPausedMs] = useState(0);
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
 
   const start = useCallback(async (): Promise<'started' | 'denied'> => {
     const perm = await requestRecordingPermissionsAsync();
@@ -44,10 +49,29 @@ export function useVoiceRecorder() {
     await recorder.prepareToRecordAsync();
     recorder.record();
     durationRef.current = 0;
+    phaseRef.current = 'recording';
+    setPausedMs(0);
     setClip(null);
     setLevels(Array(LEVEL_BARS).fill(0.08));
     setPhase('recording');
     return 'started';
+  }, [recorder]);
+
+  /** Pauses without ending the clip; resume() continues the same file. */
+  const pause = useCallback(() => {
+    if (phaseRef.current !== 'recording') return;
+    durationRef.current = Math.max(durationRef.current, recorder.getStatus().durationMillis);
+    recorder.pause();
+    phaseRef.current = 'paused';
+    setPausedMs(durationRef.current);
+    setPhase('paused');
+  }, [recorder]);
+
+  const resume = useCallback(() => {
+    if (phaseRef.current !== 'paused') return;
+    recorder.record();
+    phaseRef.current = 'recording';
+    setPhase('recording');
   }, [recorder]);
 
   const stop = useCallback(async (): Promise<RecordedClip | null> => {
@@ -93,7 +117,7 @@ export function useVoiceRecorder() {
   useEffect(
     () => () => {
       try {
-        if (recorder.isRecording) void recorder.stop().catch(() => {});
+        if (recorder.isRecording || phaseRef.current === 'paused') void recorder.stop().catch(() => {});
       } catch {
         // Recorder already released.
       }
@@ -102,5 +126,16 @@ export function useVoiceRecorder() {
     [recorder],
   );
 
-  return { phase, clip, levels, durationMs: phase === 'recording' ? state.durationMillis : (clip?.durationMs ?? 0), start, stop, reset };
+  const live = phase === 'recording' || phase === 'paused';
+  return {
+    phase,
+    clip,
+    levels,
+    durationMs: live ? Math.max(state.durationMillis, pausedMs) : (clip?.durationMs ?? 0),
+    start,
+    pause,
+    resume,
+    stop,
+    reset,
+  };
 }
