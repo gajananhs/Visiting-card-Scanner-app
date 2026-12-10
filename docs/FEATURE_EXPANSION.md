@@ -34,7 +34,7 @@ Tessera already had most of the scanning, contact and card features. The real ga
 - **Documents download on demand.** Brochures can be large, so other devices fetch a document only when it is opened or shared; metadata syncs normally.
 - **XLSX** uses `fflate` (small, pure JS, MIT) to read and write the zip container. The sheet XML is generated and parsed in our own code. The widely used `xlsx` npm package is not used: its npm releases are outdated and have known advisories.
 - **Messages are never sent automatically.** Templates fill in placeholders; the user edits the text and the system opens WhatsApp or the mail app. An interaction is logged only when the user confirms they sent it.
-- **Team workspaces need your decision before implementation** (see the section at the end).
+- **Team workspaces are deferred (Option C).** The beta is single-user; all data stays private to its account.
 
 ## Phase status
 
@@ -47,7 +47,7 @@ Tessera already had most of the scanning, contact and card features. The real ga
 | 4 Lead pipeline | ✅ 8 statuses, priority, deal value + currency, next follow-up, filters, merge keeps the furthest status and any deal value. ⏸ assignee waits for phase 7 | `2dc571e`, `2ec62aa` |
 | 5 Follow-ups | ✅ recurring reminders (undo keeps the series), upcoming/overdue/completed (existing), editable WhatsApp/email templates, logged only after the user confirms sending | `2dc571e`, `3743565`, `f4947b7` |
 | 6 Documents | ✅ upload (25 MB, PDF/Office/images), categories, image preview, share, link to contacts, never auto-sent; private bucket with owner-only policies | `3c2bca6` |
-| 7 Team workspaces | ⏸ **needs your decision** — design in [TEAM_WORKSPACES.md](TEAM_WORKSPACES.md) | — |
+| 7 Team workspaces | ⏭ deferred — beta stays single-user (Option C). Design kept in [TEAM_WORKSPACES.md](TEAM_WORKSPACES.md) for later | — |
 | 8 Cards | ✅ already complete; QR features untouched | — |
 | 9 Import/export + reports | ✅ XLSX import/export, extra columns, reports screen | `2ec62aa`, `3c2bca6` |
 | 10 UI consistency | ✅ new screens use the shared `components/ui` kit only | all |
