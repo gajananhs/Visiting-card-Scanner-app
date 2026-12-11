@@ -1,3 +1,4 @@
+import { UNCLAIMED_ROW_SQL } from '@/features/account/ownerSql';
 import { emitChange } from '@/db/events';
 import { getMeta, setMeta } from '@/db/repositories/meta';
 import { SYNCED_TABLES, type BindValue, type Database, type SyncedTable } from '@/db/types';
@@ -87,12 +88,12 @@ export class SyncEngine {
     return report;
   }
 
-  /** Rows created before sign-in belong to whoever signs in on this device. */
+  /** Rows created before sign-in (or by a retired legacy account) belong to whoever signs in on this device. */
   private async claimLocalRows() {
     for (const table of SYNCED_TABLES) {
-      const orphans = await this.db.getAllAsync<{ id: string }>(`SELECT id FROM ${table} WHERE user_id IS NULL`);
+      const orphans = await this.db.getAllAsync<{ id: string }>(`SELECT id FROM ${table} WHERE ${UNCLAIMED_ROW_SQL}`);
       if (!orphans.length) continue;
-      await this.db.runAsync(`UPDATE ${table} SET user_id = ? WHERE user_id IS NULL`, [this.userId]);
+      await this.db.runAsync(`UPDATE ${table} SET user_id = ? WHERE ${UNCLAIMED_ROW_SQL}`, [this.userId]);
       for (const { id } of orphans) await this.enqueue(table, id);
     }
   }

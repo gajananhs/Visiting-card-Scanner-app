@@ -1,5 +1,7 @@
 // Import each weight from its own entry point: the package index references all
 // 18 Inter files, which would ship ~6 MB of unused fonts in every build.
+import { ClerkProvider } from '@clerk/expo';
+import { tokenCache } from '@clerk/expo/token-cache';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
@@ -8,7 +10,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,10 +18,11 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StartupError } from '@/components/StartupError';
 import { DialogHost, ToastHost } from '@/components/ui';
 import { initDatabase } from '@/db';
+import { ClerkAuthBridge } from '@/features/auth/ClerkAuthBridge';
 import { configureNotifications } from '@/features/reminders/notifications';
 import { listenForReminderResponses, reconcileReminderNotifications } from '@/features/reminders/service';
 import { startSyncService } from '@/features/sync/syncService';
-import { useAuthStore } from '@/stores/authStore';
+import { clerkPublishableKey, isClerkConfigured } from '@/services/clerk';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { ThemeProvider, useTheme } from '@/theme';
 
@@ -49,8 +52,6 @@ export default function RootLayout() {
       .catch((e: unknown) => setDbError(e instanceof Error ? e : new Error(String(e))));
   }, []);
 
-  useEffect(() => useAuthStore.getState().init(), []);
-
   useEffect(() => {
     if (!dbReady) return;
     const stopSync = startSyncService();
@@ -74,13 +75,30 @@ export default function RootLayout() {
   if (!ready) return null;
 
   return (
-    <GestureHandlerRootView style={styles.flex}>
-      <SafeAreaProvider>
-        <ThemeProvider>
-          {dbError ? <StartupError error={dbError} /> : <RootNavigator />}
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <AuthProvider>
+      <GestureHandlerRootView style={styles.flex}>
+        <SafeAreaProvider>
+          <ThemeProvider>
+            {dbError ? <StartupError error={dbError} /> : <RootNavigator />}
+          </ThemeProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </AuthProvider>
+  );
+}
+
+/**
+ * Clerk session for the whole app (Google sign-in only). The session is kept in
+ * the encrypted secure store, so it survives restarts; without a publishable key
+ * the app runs in local mode and never shows sign-in.
+ */
+function AuthProvider({ children }: { children: ReactNode }) {
+  if (!isClerkConfigured) return children;
+  return (
+    <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
+      <ClerkAuthBridge />
+      {children}
+    </ClerkProvider>
   );
 }
 
@@ -115,6 +133,7 @@ function RootNavigator() {
         <Stack.Screen name="events/edit" options={modal} />
         <Stack.Screen name="cards/[id]/share" options={modal} />
         <Stack.Screen name="auth/sign-in" options={modal} />
+        <Stack.Screen name="auth/callback" options={{ animation: 'fade' }} />
         <Stack.Screen name="tags" options={modal} />
       </Stack>
       <DialogHost />

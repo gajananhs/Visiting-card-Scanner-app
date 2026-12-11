@@ -1,63 +1,61 @@
-import { useAuthStore } from '../authStore';
+import { useAuthStore, getCurrentUserId } from '../authStore';
 
-const mockSignInWithOAuth = jest.fn();
-const mockSignOut = jest.fn().mockResolvedValue({ error: null });
-const mockComplete = jest.fn();
-const mockOpenAuthSession = jest.fn();
+const mockClerkSignOut = jest.fn();
+const mockUpsert = jest.fn();
 
-jest.mock('@/services/supabase/client', () => ({
-  isSupabaseConfigured: true,
-  supabase: { auth: { signInWithOAuth: (...a: unknown[]) => mockSignInWithOAuth(...a), signOut: (...a: unknown[]) => mockSignOut(...a), getSession: jest.fn(), onAuthStateChange: jest.fn() } },
+jest.mock('@/services/clerk', () => ({
+  isClerkConfigured: true,
+  clerkSignOut: () => mockClerkSignOut(),
 }));
-jest.mock('@/services/supabase/oauth', () => ({ completeOAuthFromUrl: (...a: unknown[]) => mockComplete(...a) }));
-jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: (...a: unknown[]) => mockOpenAuthSession(...a) }));
-jest.mock('expo-linking', () => ({ createURL: (p: string) => `tessera:/${p}` }));
+jest.mock('@/services/supabase/client', () => ({
+  supabase: { from: (table: string) => ({ upsert: (row: unknown) => mockUpsert(table, row) }) },
+}));
+
+const user = { id: 'user_2abcdefghijklmnop', email: 'a@example.com', fullName: 'Asha Rao' };
 
 beforeEach(() => {
-  [mockSignInWithOAuth, mockComplete, mockOpenAuthSession].forEach((m) => m.mockReset());
+  mockClerkSignOut.mockReset().mockResolvedValue(undefined);
+  mockUpsert.mockReset().mockResolvedValue({ error: null });
+  useAuthStore.setState({ status: 'initializing', user: null });
 });
 
-describe('signInWithGoogle', () => {
-  it('starts a PKCE Google flow that returns to the app and finishes with the redirect URL', async () => {
-    mockSignInWithOAuth.mockResolvedValue({ data: { url: 'https://accounts.google.com/x' }, error: null });
-    mockOpenAuthSession.mockResolvedValue({ type: 'success', url: 'tessera://auth/callback?code=c1' });
-    mockComplete.mockResolvedValue(undefined);
+it('starts initializing while Clerk restores the session', () => {
+  expect(useAuthStore.getState().status).toBe('initializing');
+  expect(getCurrentUserId()).toBeNull();
+});
 
-    await expect(useAuthStore.getState().signInWithGoogle()).resolves.toBe(true);
-
-    expect(mockSignInWithOAuth).toHaveBeenCalledWith({
-      provider: 'google',
-      options: expect.objectContaining({ redirectTo: 'tessera://auth/callback', skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } }),
-    });
-    expect(mockOpenAuthSession).toHaveBeenCalledWith('https://accounts.google.com/x', 'tessera://auth/callback');
-    expect(mockComplete).toHaveBeenCalledWith('tessera://auth/callback?code=c1');
-  });
-
-  it('returns false and signs nobody in when the Google window is closed', async () => {
-    mockSignInWithOAuth.mockResolvedValue({ data: { url: 'https://accounts.google.com/x' }, error: null });
-    mockOpenAuthSession.mockResolvedValue({ type: 'cancel' });
-    await expect(useAuthStore.getState().signInWithGoogle()).resolves.toBe(false);
-    expect(mockComplete).not.toHaveBeenCalled();
-  });
-
-  it('explains when the Google provider is not enabled on the backend', async () => {
-    mockSignInWithOAuth.mockResolvedValue({ data: {}, error: { message: 'Unsupported provider: provider is not enabled' } });
-    await expect(useAuthStore.getState().signInWithGoogle()).rejects.toThrow(/not set up/);
-  });
-
-  it('surfaces a failed code exchange', async () => {
-    mockSignInWithOAuth.mockResolvedValue({ data: { url: 'https://accounts.google.com/x' }, error: null });
-    mockOpenAuthSession.mockResolvedValue({ type: 'success', url: 'tessera://auth/callback?code=c2' });
-    mockComplete.mockRejectedValue(new Error('invalid grant'));
-    await expect(useAuthStore.getState().signInWithGoogle()).rejects.toThrow('invalid grant');
-  });
+it('exposes the Clerk user id once signed in', () => {
+  useAuthStore.getState().setSession('signedIn', user);
+  expect(getCurrentUserId()).toBe('user_2abcdefghijklmnop');
 });
 
 describe('signOut', () => {
-  it('clears the local session', async () => {
-    useAuthStore.setState({ status: 'signedIn', user: { id: 'u' } as never, session: {} as never });
+  it('ends the Clerk session and clears the user', async () => {
+    useAuthStore.getState().setSession('signedIn', user);
     await useAuthStore.getState().signOut();
-    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
-    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', user: null, session: null });
+    expect(mockClerkSignOut).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', user: null });
+  });
+});
+
+describe('updateDisplayName', () => {
+  it('saves the name to the caller’s profile row and the store', async () => {
+    useAuthStore.getState().setSession('signedIn', user);
+    await useAuthStore.getState().updateDisplayName('  Asha R  ');
+    expect(mockUpsert).toHaveBeenCalledWith('profiles', { id: user.id, full_name: 'Asha R' });
+    expect(useAuthStore.getState().user?.fullName).toBe('Asha R');
+  });
+
+  it('keeps the old name and explains when the server refuses', async () => {
+    useAuthStore.getState().setSession('signedIn', user);
+    mockUpsert.mockResolvedValue({ error: { message: 'new row violates row-level security policy' } });
+    await expect(useAuthStore.getState().updateDisplayName('X')).rejects.toThrow(/couldn't be saved/);
+    expect(useAuthStore.getState().user?.fullName).toBe('Asha Rao');
+  });
+
+  it('does nothing when signed out', async () => {
+    useAuthStore.getState().setSession('signedOut', null);
+    await useAuthStore.getState().updateDisplayName('X');
+    expect(mockUpsert).not.toHaveBeenCalled();
   });
 });

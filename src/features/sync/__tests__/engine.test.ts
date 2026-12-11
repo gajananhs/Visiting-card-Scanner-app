@@ -7,7 +7,7 @@ import { SyncEngine, pendingCount } from '../engine';
 import type { FileAdapter, RemoteAdapter } from '../remote';
 import type { RemoteRow } from '../tables';
 
-const USER = 'user-1';
+const USER = 'user_1';
 
 /** Postgres renders timestamptz as `+00:00`, the device writes `Z`. */
 const pg = (iso: string) => iso.replace('Z', '+00:00');
@@ -189,6 +189,31 @@ describe('SyncEngine push', () => {
     expect(server).not.toHaveProperty('search_text'); // device-only column
     expect((await localContact('c1'))!.user_id).toBe(USER);
     expect(await pendingCount(db)).toBe(0);
+  });
+
+  it('adopts rows from a retired Supabase Auth account (UUID owner) without losing files or queue entries', async () => {
+    const legacy = '0b5f2c4e-1d2a-4f3b-9c8d-7e6f5a4b3c2d';
+    await insertRow('contacts', { id: 'old1', full_name: 'Old Scan', user_id: legacy }, db);
+    await insertRow(
+      'contact_card_images',
+      { id: 'oimg', contact_id: 'old1', user_id: legacy, local_uri: 'file:///old-card.jpg', side: 'front' },
+      db,
+    );
+    files.onDevice.add('file:///old-card.jpg');
+    // Another Clerk account's row is never adopted.
+    await db.runAsync("INSERT INTO tags (id, name, user_id, created_at, updated_at) VALUES ('tB', 'b', 'user_other', '2026-01-01', '2026-01-01')");
+
+    await engine().run();
+
+    expect((await localContact('old1'))!.user_id).toBe(USER);
+    expect(remote.get('contacts', 'old1')!.user_id).toBe(USER);
+    const img = await db.getFirstAsync<{ user_id: string; local_uri: string }>(
+      "SELECT user_id, local_uri FROM contact_card_images WHERE id = 'oimg'",
+    );
+    expect(img).toEqual({ user_id: USER, local_uri: 'file:///old-card.jpg' });
+    expect(files.uploads.map((u) => u.path)).toContain(`${USER}/old1/oimg.jpg`);
+    expect((await db.getFirstAsync<{ user_id: string }>("SELECT user_id FROM tags WHERE id = 'tB'"))!.user_id).toBe('user_other');
+    expect(remote.get('tags', 'tB')).toBeUndefined();
   });
 
   it('does not re-apply its own rows or report conflicts on the next sync', async () => {

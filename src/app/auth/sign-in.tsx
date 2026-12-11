@@ -4,14 +4,32 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, EmptyState, Screen, ScreenHeader, Text } from '@/components/ui';
+import { useGoogleSignIn } from '@/features/auth/useGoogleSignIn';
 import { isSupabaseConfigured } from '@/services/supabase/client';
-import { useAuthStore } from '@/stores/authStore';
 import { toast } from '@/stores/toastStore';
 import { useTheme } from '@/theme';
 
+/** Google is the only sign-in method. Clerk is configured whenever cloud sync is. */
 export default function SignIn() {
+  if (!isSupabaseConfigured) return <NotConfigured />;
+  return <GoogleSignIn />;
+}
+
+function NotConfigured() {
+  return (
+    <Screen header={<ScreenHeader variant="inline" back="close" title="Sign in" />}>
+      <EmptyState
+        icon={CloudOff}
+        title="Cloud sync isn't set up"
+        message="This build of Tessera has no cloud account service configured, so everything stays on this phone. Developers: add EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY, EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY (see docs/CLERK_SETUP.md)."
+      />
+    </Screen>
+  );
+}
+
+function GoogleSignIn() {
   const theme = useTheme();
-  const signInWithGoogle = useAuthStore((s) => s.signInWithGoogle);
+  const signInWithGoogle = useGoogleSignIn();
   const [busy, setBusy] = useState(false);
 
   const header = <ScreenHeader variant="inline" back="close" title="Sign in" />;
@@ -29,18 +47,6 @@ export default function SignIn() {
       setBusy(false);
     }
   };
-
-  if (!isSupabaseConfigured) {
-    return (
-      <Screen header={header}>
-        <EmptyState
-          icon={CloudOff}
-          title="Cloud sync isn't set up"
-          message="This build of Tessera has no Supabase project configured, so everything stays on this phone. Developers: add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY (see docs/SUPABASE_SETUP.md)."
-        />
-      </Screen>
-    );
-  }
 
   return (
     <Screen header={header}>

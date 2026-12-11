@@ -5,6 +5,5 @@ import { useSettingsStore } from '@/stores/settingsStore';
 export function useDisplayName(): string {
   const user = useAuthStore((s) => s.user);
   const local = useSettingsStore((s) => s.localDisplayName);
-  const meta = (user?.user_metadata ?? {}) as { full_name?: string };
-  return (meta.full_name || local || '').trim();
+  return (user?.fullName || local || '').trim();
 }

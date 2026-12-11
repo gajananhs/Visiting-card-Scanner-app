@@ -96,6 +96,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       'expo-font',
       'expo-localization',
       'expo-web-browser',
+      // Clerk (Google sign-in): registers Clerk's Android callback intent filter.
+      '@clerk/expo',
       'expo-sharing',
       '@react-native-community/datetimepicker',
       [

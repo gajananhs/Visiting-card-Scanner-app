@@ -12,9 +12,7 @@ import type { PublicCardPayload } from './publicCard';
 /** Creates a card pre-filled from the account / local profile and returns its id. */
 export async function createCardForUser(kind: CardKind): Promise<string> {
   const user = useAuthStore.getState().user;
-  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
-  const name =
-    (typeof meta.full_name === 'string' && meta.full_name.trim()) || getSettings().localDisplayName.trim() || '';
+  const name = user?.fullName.trim() || getSettings().localDisplayName.trim() || '';
   return cardsRepo.createCard(kind, { fullName: name, email: user?.email ?? '' });
 }
 

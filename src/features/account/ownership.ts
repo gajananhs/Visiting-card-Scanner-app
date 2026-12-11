@@ -3,9 +3,11 @@ import { emitChange } from '@/db/events';
 import { SYNCED_TABLES, type Database } from '@/db/types';
 import { TABLE_CONFIG } from '@/features/sync/tables';
 
+import { OTHER_ACCOUNT_ROW_SQL } from './ownerSql';
+
 /**
- * Local rows remember which account they belong to (`user_id`; null for rows
- * created while signed out). If someone signs out and a *different* account
+ * Local rows remember which account they belong to (`user_id`: a Clerk user id;
+ * null for rows created while signed out — see ownerSql.ts for legacy ids). If someone signs out and a *different* account
  * signs in on the same phone, the previous account's rows must neither be
  * shown to the new user nor uploaded into the new account, so sync refuses to
  * run until they are removed (they are still backed up in their own account).
@@ -15,7 +17,7 @@ import { TABLE_CONFIG } from '@/features/sync/tables';
 export async function hasForeignData(userId: string, db: Database = getDatabase()): Promise<boolean> {
   for (const table of SYNCED_TABLES) {
     const row = await db.getFirstAsync<{ found: number }>(
-      `SELECT 1 AS found FROM ${table} WHERE user_id IS NOT NULL AND user_id <> ? LIMIT 1`,
+      `SELECT 1 AS found FROM ${table} WHERE ${OTHER_ACCOUNT_ROW_SQL} LIMIT 1`,
       [userId],
     );
     if (row) return true;
@@ -34,16 +36,16 @@ export async function removeForeignData(userId: string, db: Database = getDataba
     for (const table of [...SYNCED_TABLES].reverse()) {
       for (const f of TABLE_CONFIG[table].files) {
         const rows = await db.getAllAsync<{ uri: string | null }>(
-          `SELECT ${f.local} AS uri FROM ${table} WHERE user_id IS NOT NULL AND user_id <> ?`,
+          `SELECT ${f.local} AS uri FROM ${table} WHERE ${OTHER_ACCOUNT_ROW_SQL}`,
           [userId],
         );
         for (const r of rows) if (r.uri) files.push(r.uri);
       }
       await db.runAsync(
-        `DELETE FROM sync_queue WHERE table_name = ? AND row_id IN (SELECT id FROM ${table} WHERE user_id IS NOT NULL AND user_id <> ?)`,
+        `DELETE FROM sync_queue WHERE table_name = ? AND row_id IN (SELECT id FROM ${table} WHERE ${OTHER_ACCOUNT_ROW_SQL})`,
         [table, userId],
       );
-      await db.runAsync(`DELETE FROM ${table} WHERE user_id IS NOT NULL AND user_id <> ?`, [userId]);
+      await db.runAsync(`DELETE FROM ${table} WHERE ${OTHER_ACCOUNT_ROW_SQL}`, [userId]);
     }
     await db.runAsync(`DELETE FROM app_meta WHERE key LIKE 'pull_cursor:%' AND key NOT LIKE ?`, [`pull_cursor:${userId}:%`]);
   });
