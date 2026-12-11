@@ -29,17 +29,27 @@ site_url = "tessera://auth/callback"
 additional_redirect_urls = ["tessera://**", "exp://**"]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
-enable_signup = true
+# Sign-in is handled by Clerk (Google only); Supabase Auth accepts no sign-ups.
+enable_signup = false
+
+# Clerk session tokens are accepted through third-party auth. Set `domain` to
+# the Clerk instance's domain (Clerk Dashboard → Supabase integration) and
+# enable it; production is configured in the Supabase Dashboard instead.
+[auth.third_party.clerk]
+enabled = false
+domain = ""
 
 [auth.email]
-enable_signup = true
+enable_signup = false
 enable_confirmations = true
 secure_password_change = true
 
 [functions.ai-assistant]
-verify_jwt = true
+# Clerk session tokens are verified inside the function (_shared/auth.ts);
+# the gateway's check only accepts Supabase-issued tokens.
+verify_jwt = false
 import_map = "./functions/ai-assistant/deno.json"
 
 [functions.delete-account]
-verify_jwt = true
+verify_jwt = false
 import_map = "./functions/delete-account/deno.json"
