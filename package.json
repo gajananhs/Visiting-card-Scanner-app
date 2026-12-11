@@ -104,7 +104,8 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/web-card/",
-      "/supabase/"
+      "/supabase/",
+      "/__live__/"
     ],
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-native-ml-kit|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|expo-router|lucide-react-native|vcard-creator|react-native-svg|react-native-reanimated|react-native-worklets|react-native-document-scanner-plugin))"
