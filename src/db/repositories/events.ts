@@ -34,10 +34,24 @@ export interface EventInput {
   exhibition?: string;
   category?: string;
   notes?: string;
+  organizer?: string;
+  startTime?: string;
+  endTime?: string;
+  address?: string;
+  city?: string;
+  website?: string;
+  registrationUrl?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  /** `undefined` keeps the current poster; `null` removes it; a URI sets a new one. */
+  posterLocalUri?: string | null;
 }
 
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const time = (v: string | undefined) => (v && TIME.test(v.trim()) ? v.trim() : '');
+
 function eventRow(input: EventInput) {
-  return {
+  const row: Record<string, string | null> = {
     name: input.name.trim(),
     location: input.location.trim(),
     description: input.description.trim(),
@@ -46,7 +60,22 @@ function eventRow(input: EventInput) {
     exhibition: (input.exhibition ?? '').trim(),
     category: (input.category ?? '').trim(),
     notes: (input.notes ?? '').trim(),
+    organizer: (input.organizer ?? '').trim(),
+    start_time: time(input.startTime),
+    end_time: time(input.endTime),
+    address: (input.address ?? '').trim(),
+    city: (input.city ?? '').trim(),
+    website: (input.website ?? '').trim(),
+    registration_url: (input.registrationUrl ?? '').trim(),
+    contact_phone: (input.contactPhone ?? '').trim(),
+    contact_email: (input.contactEmail ?? '').trim(),
   };
+  if (input.posterLocalUri !== undefined) {
+    row.poster_local_uri = input.posterLocalUri;
+    // A new (or removed) poster is uploaded again on the next sync.
+    row.poster_path = null;
+  }
+  return row;
 }
 
 export async function createEvent(input: EventInput, db: Database = getDatabase()): Promise<string> {

@@ -237,6 +237,20 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS idx_document_links_contact ON document_links(contact_id);
   CREATE INDEX IF NOT EXISTS idx_document_links_document ON document_links(document_id);
   `,
+  /* v3 — event details read from a poster or QR code (all optional, additive) */
+  `
+  ALTER TABLE networking_events ADD COLUMN organizer TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN start_time TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN end_time TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN address TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN city TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN website TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN registration_url TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN contact_phone TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN contact_email TEXT NOT NULL DEFAULT '';
+  ALTER TABLE networking_events ADD COLUMN poster_local_uri TEXT;
+  ALTER TABLE networking_events ADD COLUMN poster_path TEXT;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

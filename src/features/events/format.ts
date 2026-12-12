@@ -39,3 +39,22 @@ export function filterByLead<T extends { leadRating: LeadRating | null }>(items:
   if (filter === 'unrated') return items.filter((i) => !i.leadRating);
   return items.filter((i) => i.leadRating === filter);
 }
+
+/** `HH:MM` → "10:00 am"; '' stays ''. */
+export function formatTime(hhmm: string): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  if (!m) return '';
+  const h = Number(m[1]);
+  const suffix = h < 12 ? 'am' : 'pm';
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${suffix}`;
+}
+
+/** "10:00 am – 6:00 pm", "From 10:00 am", or ''. */
+export function formatEventTimes(start: string, end: string): string {
+  const s = formatTime(start);
+  const e = formatTime(end);
+  if (s && e) return `${s} – ${e}`;
+  if (s) return `From ${s}`;
+  if (e) return `Until ${e}`;
+  return '';
+}

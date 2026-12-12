@@ -42,7 +42,16 @@ export const TABLE_CONFIG: Record<SyncedTable, TableConfig> = {
     files: [],
   },
   tags: { name: 'tags', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
-  networking_events: { name: 'networking_events', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
+  networking_events: {
+    name: 'networking_events',
+    jsonColumns: [],
+    boolColumns: [],
+    localOnly: ['poster_local_uri'],
+    files: [
+      { local: 'poster_local_uri', remote: 'poster_path', bucket: 'card-images', store: 'path', contentType: 'image/jpeg', ext: 'jpg' },
+    ],
+    parentColumn: 'id',
+  },
   digital_cards: {
     name: 'digital_cards',
     jsonColumns: ['theme', 'fields', 'visibility'],

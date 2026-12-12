@@ -315,4 +315,27 @@ do $$ begin
     'B could not move or delete A files';
 end $$;
 
+-- ------------------------------------------------ event details (poster scan) --
+set role authenticated;
+select pg_temp.as_user('user_2AAAAAAAAAAAAAAAAAAAAAAAAAA');
+insert into public.networking_events (id, name, organizer, start_time, end_time, city, registration_url, poster_path, created_at, updated_at)
+values ('e7e7e7e7-0000-4000-8000-000000000001', 'Poster Event', 'Example Guild', '10:00', '18:00', 'Pune',
+        'https://forms.gle/Abc', 'user_2AAAAAAAAAAAAAAAAAAAAAAAAAA/e7e7e7e7-0000-4000-8000-000000000001/e7e7e7e7-0000-4000-8000-000000000001.jpg',
+        now(), now());
+do $$ begin
+  assert (select organizer from public.networking_events where id = 'e7e7e7e7-0000-4000-8000-000000000001') = 'Example Guild',
+    'owner reads event details';
+  begin
+    update public.networking_events set start_time = '25:99' where id = 'e7e7e7e7-0000-4000-8000-000000000001';
+    raise exception 'malformed time should fail';
+  exception when check_violation then null;
+  end;
+end $$;
+select pg_temp.as_user('user_2BBBBBBBBBBBBBBBBBBBBBBBBBB');
+do $$ begin
+  assert (select count(*) from public.networking_events where id = 'e7e7e7e7-0000-4000-8000-000000000001') = 0,
+    'B cannot read A event details';
+end $$;
+reset role;
+
 select 'ALL RLS CHECKS PASSED' as result;

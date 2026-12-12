@@ -1,8 +1,15 @@
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   Building,
   CalendarDays,
   Check,
+  Clock,
+  Globe,
+  Link2,
+  Mail,
+  Phone,
+  User,
   FileDown,
   MapPin,
   MoreHorizontal,
@@ -12,7 +19,7 @@ import {
   Users,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import {
   Avatar,
@@ -37,7 +44,8 @@ import { NotesList } from '@/features/contacts/components/NotesList';
 import { LEAD_LABELS } from '@/features/contacts/labels';
 import { EXPORT_FORMAT_LABELS, type ExportFormat } from '@/features/data/exportModel';
 import { exportContacts } from '@/features/data/exportService';
-import { countByLead, filterByLead, formatEventDates, type LeadFilter } from '@/features/events/format';
+import { countByLead, filterByLead, formatEventDates, formatEventTimes, type LeadFilter } from '@/features/events/format';
+import { confirmOpenLink, linkHost } from '@/features/events/links';
 import { LeadStatusBadge, pickLeadStatus } from '@/features/leads/components/LeadPanel';
 import { LEAD_STATUS_LABELS, countByStatus } from '@/features/leads/status';
 import { ContactPickerSheet } from '@/features/reminders/components/ContactPickerSheet';
@@ -229,6 +237,11 @@ export default function EventDetailScreen() {
   };
 
   const dates = event ? formatEventDates(event.startsOn, event.endsOn) : '';
+  const times = event ? formatEventTimes(event.startTime, event.endTime) : '';
+  const place = event ? [event.location, event.city].filter(Boolean).join(', ') : '';
+  const hasDetails = Boolean(
+    event && (event.address || event.registrationUrl || event.website || event.contactPhone || event.contactEmail || event.posterLocalUri),
+  );
 
   return (
     <Screen
@@ -254,11 +267,27 @@ export default function EventDetailScreen() {
                   </Text>
                 </View>
               ) : null}
-              {event.location ? (
+              {times ? (
+                <View style={styles.meta}>
+                  <Clock size={14} color={theme.colors.textSecondary} />
+                  <Text variant="footnote" color="textSecondary">
+                    {times}
+                  </Text>
+                </View>
+              ) : null}
+              {place ? (
                 <View style={styles.meta}>
                   <MapPin size={14} color={theme.colors.textSecondary} />
                   <Text variant="footnote" color="textSecondary">
-                    {event.location}
+                    {place}
+                  </Text>
+                </View>
+              ) : null}
+              {event.organizer ? (
+                <View style={styles.meta}>
+                  <User size={14} color={theme.colors.textSecondary} />
+                  <Text variant="footnote" color="textSecondary">
+                    {event.organizer}
                   </Text>
                 </View>
               ) : null}
@@ -276,6 +305,61 @@ export default function EventDetailScreen() {
               <Text variant="subhead" color="textSecondary" style={styles.description}>
                 {event.description}
               </Text>
+            ) : null}
+            {hasDetails ? (
+              <ListGroup style={styles.details}>
+                {event.address ? <ListRow title="Address" subtitle={event.address} icon={MapPin} numberOfLines={3} /> : null}
+                {event.registrationUrl ? (
+                  <ListRow
+                    title="Registration"
+                    subtitle={linkHost(event.registrationUrl)}
+                    icon={Link2}
+                    chevron
+                    accessibilityHint="Shows the full link and asks before opening it"
+                    onPress={() => void confirmOpenLink(event.registrationUrl)}
+                  />
+                ) : null}
+                {event.website ? (
+                  <ListRow
+                    title="Website"
+                    subtitle={linkHost(event.website)}
+                    icon={Globe}
+                    chevron
+                    accessibilityHint="Shows the full link and asks before opening it"
+                    onPress={() => void confirmOpenLink(event.website)}
+                  />
+                ) : null}
+                {event.contactPhone ? (
+                  <ListRow
+                    title="Call organizer"
+                    subtitle={event.contactPhone}
+                    icon={Phone}
+                    onPress={() => void Linking.openURL(`tel:${event.contactPhone.replace(/[^\d+]/g, '')}`).catch(() => toast.error("Couldn't start a call."))}
+                  />
+                ) : null}
+                {event.contactEmail ? (
+                  <ListRow
+                    title="Email organizer"
+                    subtitle={event.contactEmail}
+                    icon={Mail}
+                    onPress={() => void Linking.openURL(`mailto:${event.contactEmail}`).catch(() => toast.error("Couldn't open email."))}
+                  />
+                ) : null}
+                {event.posterLocalUri ? (
+                  <ListRow
+                    title="Event poster"
+                    leading={
+                      <Image
+                        source={{ uri: event.posterLocalUri }}
+                        style={[styles.poster, { borderRadius: theme.radii.sm }]}
+                        contentFit="cover"
+                        accessibilityLabel="Event poster"
+                      />
+                    }
+                    subtitle="Saved with this event"
+                  />
+                ) : null}
+              </ListGroup>
             ) : null}
             {event.notes ? (
               <Card style={styles.notes}>
@@ -542,6 +626,8 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   description: { marginTop: 4 },
+  details: { marginTop: 8 },
+  poster: { width: 40, height: 54 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { width: '31.5%', flexGrow: 1, alignItems: 'center', paddingVertical: 12, gap: 2, borderWidth: StyleSheet.hairlineWidth },
   followUps: { marginTop: 10, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },

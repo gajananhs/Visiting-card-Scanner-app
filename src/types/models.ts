@@ -232,6 +232,19 @@ export interface NetworkingEvent {
   notes: string;
   startsOn: ISODateString | null;
   endsOn: ISODateString | null;
+  organizer: string;
+  /** Local wall-clock times, `HH:MM` (24 h), or '' when unknown. */
+  startTime: string;
+  endTime: string;
+  address: string;
+  city: string;
+  website: string;
+  registrationUrl: string;
+  contactPhone: string;
+  contactEmail: string;
+  /** Event poster kept on the device (uploaded to private storage when signed in). */
+  posterLocalUri: string | null;
+  posterPath: string | null;
   createdAt: ISODateString;
   updatedAt: ISODateString;
   deletedAt: ISODateString | null;

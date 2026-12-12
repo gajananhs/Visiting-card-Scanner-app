@@ -1,4 +1,4 @@
-import { formatEventDates } from '@/features/events/format';
+import { formatEventDates, formatEventTimes } from '@/features/events/format';
 import { LEAD_STATUSES, LEAD_STATUS_LABELS, countByStatus } from '@/features/leads/status';
 import type {
   ContactInteraction,
@@ -138,6 +138,17 @@ export function buildExportSheets(data: ExportData): XlsxSheet[] {
         ['Location', e.location],
         ['Dates', formatEventDates(e.startsOn, e.endsOn)],
         ['Description', e.description],
+        // Optional details (e.g. read from the event poster); only rows that have a value.
+        ...(
+          [
+            ['Organizer', e.organizer],
+            ['Time', formatEventTimes(e.startTime, e.endTime)],
+            ['Address', e.address],
+            ['City', e.city],
+            ['Registration link', e.registrationUrl],
+            ['Website', e.website],
+          ] as [string, string][]
+        ).filter(([, v]) => Boolean(v)),
         ['Leads in this export', data.contacts.length],
         ...LEAD_STATUSES.map((s) => [LEAD_STATUS_LABELS[s], counts[s]] as [string, number]),
         ['Exported', localDay(new Date().toISOString())],

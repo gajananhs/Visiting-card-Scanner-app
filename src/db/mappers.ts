@@ -244,6 +244,17 @@ export interface EventRow {
   description: string;
   starts_on: string | null;
   ends_on: string | null;
+  organizer?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  address?: string | null;
+  city?: string | null;
+  website?: string | null;
+  registration_url?: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+  poster_local_uri?: string | null;
+  poster_path?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -259,6 +270,17 @@ export const mapEvent = (r: EventRow): NetworkingEvent => ({
   notes: r.notes ?? '',
   startsOn: r.starts_on,
   endsOn: r.ends_on,
+  organizer: r.organizer ?? '',
+  startTime: r.start_time ?? '',
+  endTime: r.end_time ?? '',
+  address: r.address ?? '',
+  city: r.city ?? '',
+  website: r.website ?? '',
+  registrationUrl: r.registration_url ?? '',
+  contactPhone: r.contact_phone ?? '',
+  contactEmail: r.contact_email ?? '',
+  posterLocalUri: r.poster_local_uri ?? null,
+  posterPath: r.poster_path ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
   deletedAt: r.deleted_at,
