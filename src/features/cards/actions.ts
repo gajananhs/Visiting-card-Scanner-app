@@ -4,20 +4,27 @@ import { cardsRepo } from '@/db';
 import { haptics } from '@/lib/haptics';
 import { actionSheet, confirm } from '@/stores/dialogStore';
 import { toast } from '@/stores/toastStore';
-import type { CardKind, DigitalCard } from '@/types/models';
+import type { DigitalCard } from '@/types/models';
 
-import { CARD_KINDS } from './model';
-import { createCardForUser, duplicateCard } from './service';
+import { duplicateCard } from './service';
 
-export async function addCardFlow(): Promise<void> {
-  const kind = (await actionSheet({
-    title: 'New card',
-    message: 'Keep separate cards for different roles — each gets its own link and QR code.',
-    options: CARD_KINDS.map((k) => ({ label: k.label, value: k.kind, description: k.description })),
-  })) as CardKind | null;
-  if (!kind) return;
-  const id = await createCardForUser(kind);
-  router.push({ pathname: '/cards/[id]/edit', params: { id } });
+/** Opens the dedicated Create New Card flow (template → details → preview). Nothing is saved until the user confirms. */
+export function addCardFlow(): void {
+  router.push('/cards/new');
+}
+
+/** Asks for confirmation, then deletes one card. Other cards are untouched. */
+export async function deleteCardFlow(card: DigitalCard): Promise<boolean> {
+  const ok = await confirm({
+    title: 'Delete this card?',
+    message: 'Its public link stops working immediately. Contacts you have collected are not affected.',
+    confirmLabel: 'Delete',
+    destructive: true,
+  });
+  if (!ok) return false;
+  await cardsRepo.deleteCard(card.id);
+  toast.show('Card deleted');
+  return true;
 }
 
 export async function setLinkActive(card: DigitalCard, active: boolean): Promise<void> {
@@ -79,18 +86,9 @@ export async function openCardMenu(card: DigitalCard): Promise<void> {
       router.push({ pathname: '/cards/[id]/edit', params: { id } });
       break;
     }
-    case 'delete': {
-      const ok = await confirm({
-        title: 'Delete this card?',
-        message: 'Its public link stops working immediately. Contacts you have collected are not affected.',
-        confirmLabel: 'Delete',
-        destructive: true,
-      });
-      if (!ok) return;
-      await cardsRepo.deleteCard(card.id);
-      toast.show('Card deleted');
+    case 'delete':
+      await deleteCardFlow(card);
       break;
-    }
     default:
       break;
   }

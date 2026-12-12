@@ -1,18 +1,25 @@
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { openBrowserAsync } from 'expo-web-browser';
-import { ClipboardCopy, ExternalLink, Image as ImageIcon, Link2, QrCode, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import { ClipboardCopy, Download, ExternalLink, Eye, Image as ImageIcon, Link2, QrCode, Share2, Trash2 } from 'lucide-react-native';
+import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import type Svg from 'react-native-svg';
 
 import { BottomSheet, Button, GroupLabel, ListGroup, ListRow, Text, TextField } from '@/components/ui';
+import { cardsRepo } from '@/db';
+import { classifyQr } from '@/features/scanner/qrClassify';
+import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { formatDateTime } from '@/lib/dates';
+import { haptics } from '@/lib/haptics';
+import { pluralize } from '@/lib/strings';
 import { confirm } from '@/stores/dialogStore';
 import { toast } from '@/stores/toastStore';
 import { useTheme } from '@/theme';
 
 import { prettyUrl } from '../display';
 import { checkUrl, decodeQrFromImage, isOpenableUrl, useSavedLinks, type SavedLink } from '../savedLinks';
+import { saveQrPngToGallery, shareLink, shareQrPng } from '../share';
 import { QRCode } from './QRCode';
 
 type View_ =
@@ -28,6 +35,12 @@ const TITLES: Record<Exclude<View_['step'], 'closed'>, string> = {
   preview: 'Save this?',
   detail: 'Saved QR / link',
 };
+
+/** The user's own card behind a saved link or QR (Tessera card URL), if any. */
+export function ownCardFor<T extends { slug: string }>(data: string, cards: T[]): T | null {
+  const q = classifyQr(data);
+  return q.kind === 'card' ? (cards.find((c) => c.slug === q.slug) ?? null) : null;
+}
 
 const label = (data: string) => (isOpenableUrl(data) ? prettyUrl(data) : data.replace(/\s+/g, ' ').trim());
 
@@ -45,6 +58,12 @@ export function ExistingQrSection() {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const qrRef = useRef<Svg>(null);
+  const { data: cards } = useLiveQuery(() => cardsRepo.listCards(), [], ['digital_cards']);
+  const viewsFor = (data: string) => {
+    const own = ownCardFor(data, cards ?? []);
+    return own ? own.viewCount : null;
+  };
 
   const open = (next: View_) => {
     setError(null);
@@ -97,6 +116,37 @@ export function ExistingQrSection() {
     await Clipboard.setStringAsync(data);
     toast.success(isOpenableUrl(data) ? 'Link copied' : 'Copied');
   };
+  const withQrPng = (fn: (base64: string) => Promise<void>) => {
+    const svg = qrRef.current;
+    if (!svg) {
+      toast.error('The QR code is not ready yet');
+      return;
+    }
+    svg.toDataURL((base64) => void fn(base64), { width: 1024, height: 1024 });
+  };
+  const shareQrImage = (data: string) =>
+    withQrPng(async (b64) => {
+      try {
+        await shareQrPng(b64, label(data).slice(0, 40));
+      } catch {
+        toast.error('Could not share the QR image');
+      }
+    });
+  const saveQrImage = (data: string) =>
+    withQrPng(async (b64) => {
+      const res = await saveQrPngToGallery(b64, label(data).slice(0, 40));
+      if (res.ok) {
+        haptics.success();
+        toast.success('QR code saved to your gallery');
+      } else toast.error(res.message);
+    });
+  const shareItem = async (data: string) => {
+    try {
+      await shareLink(data, 'Share link');
+    } catch {
+      toast.error('Could not open the share sheet');
+    }
+  };
   const openLink = async (data: string) => {
     try {
       await openBrowserAsync(data);
@@ -117,9 +167,9 @@ export function ExistingQrSection() {
     toast.show('Removed');
   };
 
-  const qrFrame = (data: string, size: number) => (
+  const qrFrame = (data: string, size: number, ref?: React.Ref<Svg>) => (
     <View style={[styles.qrFrame, { borderRadius: theme.radii.xl, borderColor: theme.colors.border, padding: size * 0.06 }]}>
-      <QRCode value={data} size={size} quiet={1} ecc="M" accessibilityLabel={`QR code for ${label(data)}`} />
+      <QRCode ref={ref} value={data} size={size} quiet={1} ecc="M" accessibilityLabel={`QR code for ${label(data)}`} />
     </View>
   );
 
@@ -144,7 +194,10 @@ export function ExistingQrSection() {
                 key={item.id}
                 icon={item.kind === 'qr' ? QrCode : Link2}
                 title={label(item.data)}
-                subtitle={`${item.kind === 'qr' ? 'Imported QR code' : 'Saved link'} · ${formatDateTime(item.createdAt)}`}
+                subtitle={[
+                  item.kind === 'qr' ? 'Imported QR code' : 'Saved link',
+                  viewsFor(item.data) !== null ? pluralize(viewsFor(item.data) ?? 0, 'view') : formatDateTime(item.createdAt),
+                ].join(' · ')}
                 chevron
                 onPress={() => open({ step: 'detail', id: item.id })}
               />
@@ -223,7 +276,7 @@ export function ExistingQrSection() {
 
             {detail ? (
               <View style={styles.stack}>
-                <View style={styles.center}>{qrFrame(detail.data, 220)}</View>
+                <View style={styles.center}>{qrFrame(detail.data, 220, qrRef)}</View>
                 <View style={[styles.box, { backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radii.md }]}>
                   <Text variant="caption" color="textSecondary">
                     {detail.kind === 'qr' ? 'Imported QR code' : 'Saved link'}
@@ -232,18 +285,25 @@ export function ExistingQrSection() {
                     {detail.data}
                   </Text>
                 </View>
-                <View style={styles.row}>
-                  <Button
-                    label={isOpenableUrl(detail.data) ? 'Copy link' : 'Copy'}
-                    icon={ClipboardCopy}
-                    variant="secondary"
-                    onPress={() => void copy(detail.data)}
-                    style={styles.flex}
-                  />
-                  {isOpenableUrl(detail.data) ? (
-                    <Button label="Open link" icon={ExternalLink} onPress={() => void openLink(detail.data)} style={styles.flex} />
+                <ListGroup>
+                  {viewsFor(detail.data) !== null ? (
+                    <ListRow icon={Eye} title="Card views" value={String(viewsFor(detail.data))} subtitle="Your Tessera card behind this link" />
                   ) : null}
-                </View>
+                  {isOpenableUrl(detail.data) ? (
+                    <ListRow icon={Share2} title="Share link" subtitle="WhatsApp, email, messages…" chevron onPress={() => void shareItem(detail.data)} />
+                  ) : null}
+                  <ListRow
+                    icon={ClipboardCopy}
+                    title={isOpenableUrl(detail.data) ? 'Copy link' : 'Copy'}
+                    chevron
+                    onPress={() => void copy(detail.data)}
+                  />
+                  <ListRow icon={ImageIcon} title="Share QR image" subtitle="Send the QR code as a picture" chevron onPress={() => shareQrImage(detail.data)} />
+                  <ListRow icon={Download} title="Save QR to gallery" subtitle="Keep a copy in your photos" chevron onPress={() => saveQrImage(detail.data)} />
+                  {isOpenableUrl(detail.data) ? (
+                    <ListRow icon={ExternalLink} title="Open link" subtitle={prettyUrl(detail.data)} chevron onPress={() => void openLink(detail.data)} />
+                  ) : null}
+                </ListGroup>
                 <Button label="Remove" icon={Trash2} variant="ghost" onPress={() => void removeItem(detail)} fullWidth />
               </View>
             ) : null}
@@ -260,6 +320,4 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center' },
   qrFrame: { backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth },
   box: { padding: 12, gap: 4 },
-  row: { flexDirection: 'row', gap: 10 },
-  flex: { flex: 1 },
 });

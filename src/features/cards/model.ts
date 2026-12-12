@@ -118,3 +118,17 @@ export function publicFields(card: Pick<DigitalCard, 'fields' | 'visibility'>): 
 export function cardDisplayName(card: Pick<DigitalCard, 'fields' | 'label'>): string {
   return card.fields.fullName || card.label || 'My card';
 }
+
+/** Filled-in fields with their public/private state, for the preview step. */
+export function visibilitySummary(card: DigitalCard): { key: CardFieldKey; value: string; isPublic: boolean }[] {
+  const rows: { key: CardFieldKey; value: string; isPublic: boolean }[] = [];
+  (Object.keys(FIELD_LABELS) as CardFieldKey[]).forEach((k) => {
+    let value = '';
+    if (k === 'photo') value = card.photoLocalUri || card.photoUrl ? 'Added' : '';
+    else if (k === 'logo') value = card.logoLocalUri || card.logoUrl ? 'Added' : '';
+    else if (k === 'links') value = card.fields.links.length ? `${card.fields.links.length} link(s)` : '';
+    else value = String(card.fields[k] ?? '').trim();
+    if (value) rows.push({ key: k, value: value.replace(/\s*\n\s*/g, ', '), isPublic: Boolean(card.visibility[k]) });
+  });
+  return rows;
+}

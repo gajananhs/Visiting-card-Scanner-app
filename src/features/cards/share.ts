@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { Linking, Platform, Share } from 'react-native';
 
@@ -47,12 +48,41 @@ export async function shareVcfFile(card: DigitalCard): Promise<void> {
   await Sharing.shareAsync(uri, { mimeType: 'text/vcard', UTI: 'public.vcard', dialogTitle: 'Share contact file' });
 }
 
-/** Shares a PNG of the QR code (base64 from react-native-svg's `toDataURL`). */
-export async function shareQrPng(base64Png: string, name: string): Promise<void> {
-  const file = new File(areaDir('exports'), `${vcardFileName(name).replace(/\.vcf$/, '')}-qr.png`);
+/** Writes a QR PNG (base64 from react-native-svg's `toDataURL`) to the exports folder. */
+export function writeQrPng(base64Png: string, name: string): string {
+  const safe = vcardFileName(name || 'qr').replace(/\.vcf$/, '');
+  const file = new File(areaDir('exports'), `${safe}-qr.png`);
   if (file.exists) file.delete();
   file.create();
   file.write(base64Png, { encoding: 'base64' });
+  return file.uri;
+}
+
+/** Shares a PNG of the QR code (base64 from react-native-svg's `toDataURL`). */
+export async function shareQrPng(base64Png: string, name: string): Promise<void> {
+  const uri = writeQrPng(base64Png, name);
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
-  await Sharing.shareAsync(file.uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'Share QR code' });
+  await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'Share QR code' });
+}
+
+export type GallerySaveResult = { ok: true } | { ok: false; reason: 'denied' | 'failed'; message: string };
+
+/** Saves a QR PNG to the photo library. Asks for write-only photo access first. */
+export async function saveQrPngToGallery(base64Png: string, name: string): Promise<GallerySaveResult> {
+  try {
+    const perm = await requestPermissionsAsync(true, ['photo']);
+    if (!perm.granted) {
+      return { ok: false, reason: 'denied', message: 'Photo access is off. Allow Tessera to save photos in Settings, then try again.' };
+    }
+    await Asset.create(writeQrPng(base64Png, name));
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'failed', message: 'Could not save the QR image to your gallery.' };
+  }
+}
+
+/** Opens the share sheet for a plain link. */
+export async function shareLink(url: string, title = 'Share link'): Promise<boolean> {
+  const res = await Share.share(Platform.OS === 'ios' ? { url } : { message: url }, { dialogTitle: title });
+  return res.action === Share.sharedAction;
 }

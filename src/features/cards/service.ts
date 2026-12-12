@@ -6,6 +6,8 @@ import { getSettings } from '@/stores/settingsStore';
 import { useAuthStore } from '@/stores/authStore';
 import type { CardKind, DigitalCard } from '@/types/models';
 
+import { applyFormValues, type CardFormValues } from './form';
+import { cardDefaults } from './model';
 import { publicCardUrl } from './payload';
 import type { PublicCardPayload } from './publicCard';
 
@@ -14,6 +16,44 @@ export async function createCardForUser(kind: CardKind): Promise<string> {
   const user = useAuthStore.getState().user;
   const name = user?.fullName.trim() || getSettings().localDisplayName.trim() || '';
   return cardsRepo.createCard(kind, { fullName: name, email: user?.email ?? '' });
+}
+
+/**
+ * In-memory card used by the Create New Card flow before anything is saved.
+ * It never touches the database; `createCardFromForm` persists it on Save.
+ */
+export function draftCard(kind: CardKind = 'personal'): DigitalCard {
+  const user = useAuthStore.getState().user;
+  const d = cardDefaults();
+  const now = new Date().toISOString();
+  return {
+    id: 'draft',
+    kind,
+    label: 'My card',
+    slug: '',
+    isActive: true,
+    isPrimary: false,
+    theme: d.theme,
+    fields: { ...d.fields, fullName: user?.fullName.trim() || getSettings().localDisplayName.trim() || '', email: user?.email ?? '' },
+    visibility: d.visibility,
+    photoLocalUri: null,
+    photoUrl: null,
+    logoLocalUri: null,
+    logoUrl: null,
+    viewCount: 0,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+}
+
+/** Creates a new card from reviewed form values. Existing cards are never modified. */
+export async function createCardFromForm(values: CardFormValues): Promise<string> {
+  const id = await cardsRepo.createCard(values.kind, values.fields);
+  const created = await cardsRepo.getCard(id);
+  if (!created) throw new Error('Could not create the card');
+  await cardsRepo.saveCard(applyFormValues(created, values));
+  return id;
 }
 
 /** Gives the copy its own image files so editing one card never deletes the other's photo. */

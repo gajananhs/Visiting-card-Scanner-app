@@ -3,6 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { scanFromURLAsync } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { openBrowserAsync } from 'expo-web-browser';
+import { Platform, Share } from 'react-native';
 
 import { ExistingQrSection } from '../components/ExistingQrSection';
 import { useSavedLinks } from '../savedLinks';
@@ -35,6 +36,11 @@ jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() } }
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn().mockResolvedValue(true) }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn().mockResolvedValue({ type: 'opened' }) }));
 jest.mock('expo-camera', () => ({ scanFromURLAsync: jest.fn() }));
+jest.mock('expo-media-library', () => ({ requestPermissionsAsync: jest.fn(), Asset: { create: jest.fn() } }));
+jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn().mockResolvedValue(true), shareAsync: jest.fn() }));
+// The user's own cards, to show views for a saved link that points at one of them.
+const mockCards = [{ id: 'c1', slug: 'OwnCardSlug12345', viewCount: 7 }];
+jest.mock('@/hooks/useLiveQuery', () => ({ useLiveQuery: () => ({ data: mockCards, loading: false }) }));
 jest.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
@@ -191,6 +197,39 @@ describe('Add Existing QR / Link', () => {
       await screen.findByText('Saved QR / link');
       expect(screen.getByText('Copy')).toBeTruthy();
       expect(screen.queryByText('Open link')).toBeNull();
+    });
+  });
+
+  describe('sharing a saved entry', () => {
+    it('opens the native share sheet with the saved link', async () => {
+      const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+      useSavedLinks.getState().add('link', 'https://example.com/me');
+      await render(<ExistingQrSection />);
+      await press('example.com/me');
+      await screen.findByText('Saved QR / link');
+      expect(screen.getByText('Share QR image')).toBeTruthy();
+      expect(screen.getByText('Save QR to gallery')).toBeTruthy();
+      await press('Share link');
+      const link = 'https://example.com/me';
+      await waitFor(() =>
+        expect(share).toHaveBeenCalledWith(Platform.OS === 'ios' ? { url: link } : { message: link }, { dialogTitle: 'Share link' }),
+      );
+    });
+
+    it('shows views when the link is one of your own Tessera cards', async () => {
+      // App deep link form of the card link (the https form depends on the build's card site).
+      useSavedLinks.getState().add('qr', 'tessera://c/OwnCardSlug12345');
+      await render(<ExistingQrSection />);
+      expect(screen.getByText(/Imported QR code · 7 views/)).toBeTruthy();
+      await press('tessera://c/OwnCardSlug12345');
+      await screen.findByText('Card views');
+      expect(screen.getByText('7')).toBeTruthy();
+    });
+
+    it('shows the date for links that are not your cards', async () => {
+      useSavedLinks.getState().add('link', 'https://example.com/other');
+      await render(<ExistingQrSection />);
+      expect(screen.queryByText(/views/)).toBeNull();
     });
   });
 });

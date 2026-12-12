@@ -131,6 +131,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       [
+        // Used only to save QR code images the user chooses to export.
+        'expo-media-library',
+        {
+          photosPermission:
+            'Tessera lets you pick photos of business cards, your profile photo and company logo.',
+          savePhotosPermission: 'Tessera saves QR code images you choose to your photo library.',
+          isAccessMediaLocationEnabled: false,
+          granularPermissions: ['photo'],
+        },
+      ],
+      [
         'expo-contacts',
         {
           contactsPermission:

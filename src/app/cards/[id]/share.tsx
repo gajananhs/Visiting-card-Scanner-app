@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Copy, Download, ExternalLink, EyeOff, Globe, Image as ImageIcon, Lock, MessageCircle, Share2 } from 'lucide-react-native';
+import { Copy, Download, ExternalLink, Eye, EyeOff, Globe, Image as ImageIcon, ImageDown, Lock, MessageCircle, Share2 } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import type Svg from 'react-native-svg';
@@ -11,7 +11,7 @@ import { cardsRepo } from '@/db';
 import { CardQrPanel, isLinkUsable, type QrMode } from '@/features/cards/components/CardQrPanel';
 import { prettyUrl } from '@/features/cards/display';
 import { FIELD_LABELS } from '@/features/cards/model';
-import { publicCardUrl, shareCardLink, shareQrPng, shareVcfFile, shareViaWhatsApp } from '@/features/cards/share';
+import { publicCardUrl, saveQrPngToGallery, shareCardLink, shareQrPng, shareVcfFile, shareViaWhatsApp } from '@/features/cards/share';
 import { useCardLinkStatus } from '@/features/cards/useCardLinkStatus';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { haptics } from '@/lib/haptics';
@@ -78,6 +78,19 @@ export default function ShareCardScreen() {
     }, { width: 1024, height: 1024 });
   };
 
+  const saveQr = () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    svg.toDataURL((base64) => {
+      void saveQrPngToGallery(base64, name).then((res) => {
+        if (res.ok) {
+          haptics.success();
+          toast.success('QR code saved to your gallery');
+        } else toast.error(res.message);
+      });
+    }, { width: 1024, height: 1024 });
+  };
+
   return (
     <Screen header={header}>
       <Card padded style={styles.qrCard}>
@@ -100,9 +113,22 @@ export default function ShareCardScreen() {
         <ListRow icon={Share2} title="Share link" subtitle="Messages, email, LinkedIn…" chevron onPress={run(() => shareCardLink(card), 'Could not open the share sheet')} />
         <ListRow icon={Download} title="Send contact file (.vcf)" subtitle="Works everywhere, no internet needed to open" chevron onPress={run(() => shareVcfFile(card), 'Could not create the contact file')} />
         <ListRow icon={ImageIcon} title="Share QR image" subtitle="For email signatures, slides and print" chevron onPress={shareQr} />
+        <ListRow icon={ImageDown} title="Save QR to gallery" subtitle="Keep the QR code in your photos" chevron onPress={saveQr} />
         {url && linkOk ? (
           <ListRow icon={ExternalLink} title="Preview public page" subtitle="See exactly what others see" chevron onPress={() => void WebBrowser.openBrowserAsync(url)} />
         ) : null}
+      </ListGroup>
+
+      <GroupLabel title="Views" style={styles.label} />
+      <ListGroup>
+        <ListRow
+          icon={Eye}
+          title="Card views"
+          value={String(card.viewCount)}
+          subtitle={linkOk ? 'People who opened your link (refreshes count once a day)' : 'Counted once your public link is live'}
+          chevron
+          onPress={() => router.push({ pathname: '/cards/analytics', params: { card: card.id } })}
+        />
       </ListGroup>
 
       <GroupLabel title="Privacy" style={styles.label} />
