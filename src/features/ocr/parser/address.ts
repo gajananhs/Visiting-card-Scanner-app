@@ -3,8 +3,9 @@ import type { PostalAddress } from '@/types/models';
 import { ADDRESS_KEYWORDS, CITIES, COMPANY_KEYWORDS, COMPANY_SUFFIXES, COUNTRIES, INDIAN_STATES } from './dictionaries';
 import { containsPhrase, escapeRe } from './normalize';
 import { stateFromPin } from './pincodes';
+import type { Frame } from './types';
 
-const PIN_RE = /(?:^|[^\d])([1-9]\d{2})\s?(\d{3})(?!\d)/;
+const PIN_RE = /(?:^|[^\d])([1-9]\d{2})(?:\s?-\s?|\s)?(\d{3})(?!\d)/;
 const US_ZIP_RE = /\b([A-Z]{2})\s+(\d{5}(?:-\d{4})?)\b/;
 const UK_POSTCODE_RE = /\b([A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})\b/;
 const HOUSE_NO_RE = /^(?:#|no\.?|plot|flat|shop|office|unit|door|d\.?\s?no\.?|h\.?\s?no\.?|s\.?\s?no\.?|survey|site)\s*[\w/-]*\d|^\d+[a-z]?\s*[,/-]/i;
@@ -68,35 +69,112 @@ export interface AddressCandidate {
   index: number;
   text: string;
   blockIndex: number;
+  /** Position on the card, when the OCR engine reports it. */
+  frame?: Frame;
 }
 
+/** Longest address the parser will assemble (lines). */
+const MAX_ADDRESS_LINES = 8;
+
+type Scored = AddressCandidate & { score: number };
+
 /**
- * Picks the most address-like run of adjacent lines and splits it into
- * components. Returns null when nothing looks like an address.
+ * The candidate that directly continues `from` in the given direction:
+ * the next line of the same OCR block, otherwise the nearest line in the
+ * same column just above / below it. Lines made only of phone numbers,
+ * e-mails or websites are not candidates, so they never break an address.
+ */
+function neighbour(
+  from: Scored,
+  all: Scored[],
+  dir: 1 | -1,
+  taken: Set<Scored>,
+  contactFrames: Frame[],
+): { line: Scored; sameBlock: boolean } | null {
+  const free = all.filter((c) => !taken.has(c));
+  const inBlock = free
+    .filter((c) => c.blockIndex === from.blockIndex && (c.index - from.index) * dir > 0)
+    .sort((a, b) => (a.index - b.index) * dir)[0];
+  if (inBlock) return { line: inBlock, sameBlock: true };
+
+  const f = from.frame;
+  if (!f) {
+    // No geometry: the next candidate in reading order.
+    const next = free.filter((c) => (c.index - from.index) * dir > 0).sort((a, b) => (a.index - b.index) * dir)[0];
+    return next ? { line: next, sameBlock: false } : null;
+  }
+  let best: Scored | null = null;
+  let bestGap = Infinity;
+  for (const c of free) {
+    const g = c.frame;
+    if (!g) continue;
+    const h = Math.max(f.height, g.height);
+    const overlaps = Math.min(f.left + f.width, g.left + g.width) - Math.max(f.left, g.left) > 0;
+    if (!overlaps && Math.abs(f.left - g.left) > 1.5 * h) continue; // another column
+    let gap = dir === 1 ? g.top - (f.top + f.height) : f.top - (g.top + g.height);
+    // Lines holding only a phone, e-mail or website between the two do not count as a gap.
+    const [top, bottom] = dir === 1 ? [f.top + f.height, g.top] : [g.top + g.height, f.top];
+    for (const k of contactFrames) {
+      const inColumn = Math.min(f.left + f.width, k.left + k.width) - Math.max(f.left, k.left) > 0 || Math.abs(f.left - k.left) <= 1.5 * h;
+      if (inColumn && k.top >= top - 0.5 * h && k.top + k.height <= bottom + 0.5 * h) gap -= k.height * 1.5;
+    }
+    if (gap < -0.5 * h || gap > 2.5 * h) continue;
+    if (gap < bestGap) {
+      best = c;
+      bestGap = gap;
+    }
+  }
+  return best ? { line: best, sameBlock: false } : null;
+}
+
+/** A short line with no negative signals, e.g. a bare locality such as "Yeshwanthpur". */
+const isNeutral = (c: Scored) => c.score >= 0 && c.text.length <= 40 && !/\d{7,}/.test(c.text);
+
+/**
+ * Picks the most address-like group of lines and splits it into components.
+ * The group grows from the strongest line through the rest of its OCR block
+ * and through the lines directly above / below it in the same column, so an
+ * address keeps all its lines even when another column, a phone number or an
+ * e-mail sits between them. Returns null when nothing looks like an address.
  */
 export function extractAddress(
   lines: AddressCandidate[],
   hints: { indianContext: boolean },
+  /** Positions of lines that held only contact details (phone, e-mail, website). */
+  contactFrames: Frame[] = [],
 ): (PostalAddress & { confidence: number; lines: number[] }) | null {
   if (!lines.length) return null;
-  const scored = lines.map((l) => ({ ...l, score: scoreAddressLine(l.text) }));
+  const scored: Scored[] = lines.map((l) => ({ ...l, score: scoreAddressLine(l.text) }));
   const best = scored.reduce((a, b) => (b.score > a.score ? b : a));
   if (best.score < 2) return null;
 
-  // Grow a contiguous run around the best line.
-  const pos = scored.indexOf(best);
-  const run = [best];
-  const accept = (c: (typeof scored)[number], neighbour: (typeof scored)[number]) =>
-    c.index === neighbour.index + 1 || c.index === neighbour.index - 1
-      ? c.score >= 1.2 || (c.blockIndex === best.blockIndex && c.score >= 0.5)
-      : false;
-  for (let i = pos - 1; i >= 0 && run.length < 4; i--) {
-    if (!accept(scored[i], run[0])) break;
-    run.unshift(scored[i]);
-  }
-  for (let i = pos + 1; i < scored.length && run.length < 4; i++) {
-    if (!accept(scored[i], run[run.length - 1])) break;
-    run.push(scored[i]);
+  const run: Scored[] = [best];
+  const taken = new Set<Scored>(run);
+  // A second postal code means a second address (e.g. head office and works): stop there.
+  const hasPin = (c: Scored) => Boolean(findPin(c.text));
+  const accepts = (c: Scored, sameBlock: boolean) =>
+    c.score >= (sameBlock ? 0.5 : 1.2) && !(hasPin(c) && run.some(hasPin));
+
+  for (const dir of [-1, 1] as const) {
+    while (run.length < MAX_ADDRESS_LINES) {
+      const edge = dir === -1 ? run[0] : run[run.length - 1];
+      const n = neighbour(edge, scored, dir, taken, contactFrames);
+      if (!n) break;
+      let add: Scored[] = [];
+      if (accepts(n.line, n.sameBlock)) {
+        add = [n.line];
+      } else if (isNeutral(n.line)) {
+        // Bridge a plain locality line when real address text continues past it.
+        const after = neighbour(n.line, scored, dir, new Set([...taken, n.line]), contactFrames);
+        if (after && after.line.score >= 1.2 && run.length + 2 <= MAX_ADDRESS_LINES) add = [n.line, after.line];
+      }
+      if (!add.length) break;
+      for (const a of add) {
+        taken.add(a);
+        if (dir === -1) run.unshift(a);
+        else run.push(a);
+      }
+    }
   }
 
   const total = run.reduce((s, l) => s + Math.max(0, l.score), 0);
@@ -132,7 +210,7 @@ export function parseAddressText(text: string, hints: { indianContext: boolean }
 
   if (pinMatch) {
     postalCode = `${pinMatch[1]}${pinMatch[2]}`;
-    street = street.replace(new RegExp(`(?:pin(?:\\s?code)?\\s*[:.-]?\\s*)?${pinMatch[1]}\\s?${pinMatch[2]}`, 'i'), ' ');
+    street = street.replace(new RegExp(`(?:pin(?:\\s?code)?\\s*[:.-]?\\s*)?${pinMatch[1]}(?:\\s?-\\s?|\\s)?${pinMatch[2]}`, 'i'), ' ');
   } else if (us) {
     postalCode = us[2];
     state = us[1];

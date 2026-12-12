@@ -10,6 +10,9 @@ import type { Line, OcrDocument, ParsedCard, ScoredEmail, ScoredPhone, ScoredSoc
 export * from './types';
 export { toDraft, fieldConfidences } from './toDraft';
 
+const TRAILING_LABEL =
+  /(?:^|[\s,.;:|])(?:mob(?:ile)?|cell|ph(?:one)?|tel(?:ephone)?|fax|e-?mail|web(?:site)?|whats ?app)\s*(?:no\.?)?\s*[:.\-–=/]*\s*$/i;
+
 export interface ParseOptions {
   defaultCountry?: CountryCode;
 }
@@ -67,6 +70,8 @@ export function parseBusinessCard(doc: OcrDocument, opts: ParseOptions = {}): Pa
         rest = p.rest;
       }
 
+      // A label left behind after its value was taken, e.g. "Bengaluru 560011. Mob:".
+      if (rest !== segment) rest = rest.replace(TRAILING_LABEL, '');
       rest = rest.replace(LABEL_PATTERN, '').replace(/^[\s,;:|.-]+|[\s,;:|-]+$/g, '').trim();
       if (rest && /\p{L}{2}|\d/u.test(rest)) leftovers.push(rest);
     }
@@ -79,8 +84,9 @@ export function parseBusinessCard(doc: OcrDocument, opts: ParseOptions = {}): Pa
   // Address from the leftover text of each line.
   const addressCandidates = lines
     .filter((l) => remainder.has(l.index) && l.script === 'latin')
-    .map((l) => ({ index: l.index, text: remainder.get(l.index)!, blockIndex: l.blockIndex }));
-  const address = extractAddress(addressCandidates, { indianContext });
+    .map((l) => ({ index: l.index, text: remainder.get(l.index)!, blockIndex: l.blockIndex, frame: l.frame }));
+  const contactFrames = lines.filter((l) => !remainder.has(l.index) && l.frame).map((l) => l.frame!);
+  const address = extractAddress(addressCandidates, { indianContext }, contactFrames);
   const addressLines = new Set(address?.lines ?? []);
 
   // Entities from what is left.

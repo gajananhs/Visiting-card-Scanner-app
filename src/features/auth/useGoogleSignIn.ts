@@ -11,11 +11,35 @@ WebBrowser.maybeCompleteAuthSession();
 const scheme = (Array.isArray(Constants.expoConfig?.scheme) ? Constants.expoConfig.scheme[0] : Constants.expoConfig?.scheme) ?? 'tessera';
 
 /**
- * Where Clerk sends the browser back to after Google. Must be listed under
- * Native applications → Allowlist for mobile SSO redirect in the Clerk
- * Dashboard (`tessera://auth/callback` in builds).
+ * Where Clerk sends the browser back to after Google.
+ *
+ * Android: `clerk://<package>.hosted-callback`. Clerk authorises this URL
+ * for every Android app registered under Native applications (package name +
+ * SHA-256), and the `@clerk/expo` config plugin adds its intent filter, so it
+ * needs no separate redirect allowlist entry.
+ *
+ * Elsewhere: `tessera://auth/callback`, which has to be added to the Clerk
+ * redirect allowlist before that platform can sign in.
  */
-export const AUTH_REDIRECT_URL = AuthSession.makeRedirectUri({ scheme, path: 'auth/callback' });
+export function resolveAuthRedirectUrl(opts: {
+  os: string;
+  androidPackage?: string | null;
+  scheme: string;
+  makeRedirectUri: (o: { scheme: string; path: string }) => string;
+}): string {
+  if (opts.os === 'android' && opts.androidPackage) return `clerk://${opts.androidPackage}.hosted-callback`;
+  return opts.makeRedirectUri({ scheme: opts.scheme, path: 'auth/callback' });
+}
+
+export const AUTH_REDIRECT_URL = resolveAuthRedirectUrl({
+  os: Platform.OS,
+  androidPackage: Constants.expoConfig?.android?.package,
+  scheme,
+  makeRedirectUri: AuthSession.makeRedirectUri,
+});
+
+/** One Google flow at a time: a second tap joins the flow already running. */
+let inFlight: Promise<boolean> | null = null;
 
 export function friendlyAuthError(e: unknown): string {
   if (isClerkAPIResponseError(e)) {
@@ -48,7 +72,7 @@ export function useGoogleSignIn(): () => Promise<boolean> {
     };
   }, []);
 
-  return useCallback(async () => {
+  const run = useCallback(async () => {
     let result;
     try {
       result = await startSSOFlow({ strategy: 'oauth_google', redirectUrl: AUTH_REDIRECT_URL });
@@ -65,4 +89,11 @@ export function useGoogleSignIn(): () => Promise<boolean> {
     // consent): the Clerk instance must not require anything beyond Google.
     throw new Error('Sign-in could not be completed. Please contact support.');
   }, [startSSOFlow]);
+
+  return useCallback(() => {
+    inFlight ??= run().finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  }, [run]);
 }

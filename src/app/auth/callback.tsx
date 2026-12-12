@@ -8,10 +8,12 @@ import { useTheme } from '@/theme';
 
 /**
  * Landing route for `tessera://auth/callback`, where Clerk returns the browser
- * after Google. The in-app browser session normally hands the result straight
- * to the sign-in screen; on some Android devices the link also opens the app,
- * which lands here. Clerk finishes the session itself, so this only waits for
- * the auth state to settle and leaves.
+ * after Google on platforms other than Android. (Android returns to Clerk's
+ * `clerk://<package>.hosted-callback`, which `+native-intent` keeps out of
+ * navigation.) The in-app browser session normally hands the result straight
+ * to the sign-in screen; if the link also opens the app it lands here. Clerk
+ * finishes the session itself, so this only waits for the auth state to settle
+ * and leaves.
  */
 export default function AuthCallback() {
   const theme = useTheme();

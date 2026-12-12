@@ -50,7 +50,8 @@ Go to Clerk Dashboard → **Native applications**:
 2. Add the Android app:
    - **Package name:** `app.tessera.cards`
    - **SHA-256 fingerprint** of the EAS signing certificate: `AE:79:C7:44:68:65:AB:F5:84:59:C4:E3:FB:A1:95:A7:03:F1:D2:C7:98:DB:35:08:81:53:A9:0E:36:26:45:CB`. This is read from the signed beta APK. Confirm it under expo.dev → Tessera → Credentials → Android.
-3. Under **Allowlist for mobile SSO redirect**, add `tessera://auth/callback`.
+3. **No redirect allowlist entry is needed for Android.** The Android app returns from Google to `clerk://app.tessera.cards.hosted-callback`. Clerk authorises that URL for the package registered in step 2, and the `@clerk/expo` config plugin adds its intent filter to the APK. Clerk Production was checked on 2026-12-12: it rejects `tessera://auth/callback` ("Redirect url mismatch") and accepts the `clerk://…hosted-callback` URL only for this package.
+   - Only an iOS or web build would use `tessera://auth/callback`. That URL would then have to be added under **Allowlist for mobile SSO redirect**.
 
 ## 4. Connect Clerk to Supabase (You)
 
