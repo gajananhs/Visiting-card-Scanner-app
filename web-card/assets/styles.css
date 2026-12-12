@@ -190,3 +190,58 @@ a { color: inherit; }
 .landing-points { padding-left: 18px; color: var(--text); line-height: 1.8; }
 .footer-note { color: var(--faint); font-size: 13px; margin-top: 36px; }
 code { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; font-size: 0.92em; }
+
+/* ------------------------------------------------------ creative gradient */
+.card--gradient { background: linear-gradient(135deg, var(--accent), var(--deep)); padding: calc(var(--k) * 18px); display: flex; flex-direction: column; justify-content: space-between; --accent-text: var(--c-text); }
+.card--gradient::before, .card--gradient::after { content: ''; position: absolute; border-radius: 50%; background: color-mix(in srgb, var(--c-text) 7%, transparent); pointer-events: none; }
+.card--gradient::before { width: 110%; aspect-ratio: 1; right: -60%; top: -60%; }
+.card--gradient::after { width: 37%; aspect-ratio: 1; right: 4%; bottom: -24%; }
+.card--gradient .c-avatar { width: calc(var(--k) * 44px); height: calc(var(--k) * 44px); background: color-mix(in srgb, var(--c-text) 16%, transparent); color: var(--c-text); border: calc(var(--k) * 1.5px) solid color-mix(in srgb, var(--c-text) 50%, transparent); font-size: calc(var(--k) * 16px); font-weight: 600; }
+.card--gradient .grad-logo { background: rgba(255,255,255,.92); border-radius: calc(var(--k) * 7px); padding: calc(var(--k) * 3px) calc(var(--k) * 6px); display: flex; }
+.card--gradient .grad-logo .c-logo { height: calc(var(--k) * 16px); }
+.card--gradient .c-name { font-weight: 700; }
+.card--gradient .c-role { color: color-mix(in srgb, var(--c-text) 78%, transparent); font-weight: 500; font-size: calc(var(--k) * 10.5px); }
+.card--gradient > * { position: relative; z-index: 1; }
+.card--gradient.is-center .c-top { flex-direction: column; }
+
+/* ------------------------------------------------------- tech professional */
+.card--tech { background: repeating-linear-gradient(180deg, transparent 0, transparent calc(14.2857% - 1px), color-mix(in srgb, var(--c-text) 5%, transparent) calc(14.2857% - 1px), color-mix(in srgb, var(--c-text) 5%, transparent) 14.2857%), var(--surface); padding: calc(var(--k) * 18px); display: flex; flex-direction: column; justify-content: space-between; }
+.card--tech .tech-brace { position: absolute; right: calc(var(--k) * 10px); top: calc(var(--k) * -14px); font: 500 calc(var(--k) * 110px)/1 Menlo, 'SFMono-Regular', Consolas, monospace; color: color-mix(in srgb, var(--accent-text) 8%, transparent); pointer-events: none; }
+.card--tech .tech-bar { display: flex; align-items: center; gap: calc(var(--k) * 4px); min-width: 0; }
+.card--tech .tech-bar i { width: calc(var(--k) * 6px); height: calc(var(--k) * 6px); border-radius: 50%; background: #FF5F57; flex: none; }
+.card--tech .tech-bar i:nth-child(2) { background: #FEBC2E; }
+.card--tech .tech-bar i:nth-child(3) { background: #28C840; }
+.card--tech .tech-path, .card--tech .tech-role { font-family: Menlo, 'SFMono-Regular', Consolas, monospace; color: var(--accent-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card--tech .tech-path { font-size: calc(var(--k) * 8.6px); margin-left: calc(var(--k) * 4px); }
+.card--tech .tech-role { font-size: calc(var(--k) * 9.4px); margin-top: calc(var(--k) * 2px); }
+.card--tech .c-name { font-size: calc(var(--k) * 19px); }
+.card--tech .tech-lines { border-left: calc(var(--k) * 2px) solid color-mix(in srgb, var(--accent-text) 50%, transparent); padding-left: calc(var(--k) * 7px); }
+.card--tech.is-center .tech-lines { border-left: 0; padding-left: 0; }
+.card--tech.is-center .c-logo { display: none; }
+
+/* -------------------------------------------------------- premium business */
+.card--premium { padding: calc(var(--k) * 20px); display: flex; flex-direction: column; justify-content: space-between; }
+.card--premium .prem-corner { position: absolute; right: 0; top: 0; width: 38%; height: 70%; background: linear-gradient(to bottom left, var(--accent-text) 0 34%, color-mix(in srgb, var(--accent-text) 25%, transparent) 34% 44%, transparent 44%); pointer-events: none; }
+.card--premium .prem-rule { position: absolute; left: calc(var(--k) * 14px); right: calc(var(--k) * 14px); bottom: calc(var(--k) * 12px); height: 1px; background: color-mix(in srgb, var(--accent-text) 50%, transparent); }
+.card--premium .prem-top { display: flex; align-items: center; gap: calc(var(--k) * 12px); position: relative; }
+.card--premium .c-avatar { width: calc(var(--k) * 50px); height: calc(var(--k) * 50px); background: color-mix(in srgb, var(--accent-text) 18%, transparent); color: var(--accent-text); border: calc(var(--k) * 1.5px) solid var(--accent-text); font-size: calc(var(--k) * 18px); font-weight: 600; }
+.card--premium .prem-logo { object-position: left center; }
+.card--premium .c-name { font-size: calc(var(--k) * 19px); letter-spacing: calc(var(--k) * 0.2px); }
+.card--premium .prem-role { font-size: calc(var(--k) * 8.4px); letter-spacing: calc(var(--k) * 1.8px); text-transform: uppercase; color: var(--accent-text); font-weight: 500; margin-top: calc(var(--k) * 3px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card--premium.is-center .prem-top { justify-content: center; }
+.card--premium.is-center .prem-logo { display: none; }
+
+/* ------------------------------------------------------- modern minimalist */
+.card--minimalist { padding: calc(var(--k) * 20px); display: flex; flex-direction: column; justify-content: space-between; }
+.card--minimalist .mm-brand { display: flex; align-items: center; gap: calc(var(--k) * 6px); min-width: 0; }
+.card--minimalist .mm-brand i { width: calc(var(--k) * 8px); height: calc(var(--k) * 8px); border-radius: 50%; background: var(--accent-text); flex: none; }
+.card--minimalist .mm-brand span { font-size: calc(var(--k) * 8.4px); letter-spacing: calc(var(--k) * 1.4px); text-transform: uppercase; color: var(--c-muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card--minimalist .mm-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(var(--k) * 10px); }
+.card--minimalist .c-id { min-width: 0; }
+.card--minimalist .c-name { font-size: calc(var(--k) * 24px); font-weight: 700; letter-spacing: calc(var(--k) * -0.8px); }
+.card--minimalist .c-role { font-size: calc(var(--k) * 10px); }
+.card--minimalist .mm-contact { display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--k) * 2px); font-size: calc(var(--k) * 8.8px); color: var(--c-text); text-align: right; min-width: 0; max-width: 45%; }
+.card--minimalist .mm-contact div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.card--minimalist.is-center .mm-bottom { flex-direction: column; align-items: center; text-align: center; }
+.card--minimalist.is-center .mm-contact { align-items: center; text-align: center; max-width: 100%; }
+.card--minimalist.is-center .c-logo { display: none; }

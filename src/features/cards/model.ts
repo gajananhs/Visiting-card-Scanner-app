@@ -75,11 +75,15 @@ export interface TemplateMeta {
 }
 
 export const TEMPLATES: TemplateMeta[] = [
-  { id: 'minimal', name: 'Minimal', description: 'Clean white card with an accent rule' },
-  { id: 'executive', name: 'Executive', description: 'Dark, understated and formal' },
-  { id: 'split', name: 'Split', description: 'Colour panel with photo' },
+  { id: 'minimal', name: 'Minimal Professional', description: 'Clean white card with an accent rule' },
+  { id: 'split', name: 'Modern Corporate', description: 'Colour panel with photo and logo' },
+  { id: 'executive', name: 'Executive Dark', description: 'Dark, understated and formal' },
+  { id: 'classic', name: 'Elegant Light', description: 'Centred, logo-first layout on ivory' },
+  { id: 'gradient', name: 'Creative Gradient', description: 'Bold gradient from your accent colour' },
+  { id: 'tech', name: 'Tech Professional', description: 'Terminal-inspired with monospace details' },
+  { id: 'premium', name: 'Premium Business', description: 'Deep tinted surface with an accent corner' },
+  { id: 'minimalist', name: 'Modern Minimalist', description: 'Oversized name, lots of white space' },
   { id: 'studio', name: 'Studio', description: 'Large photo header for creatives' },
-  { id: 'classic', name: 'Classic', description: 'Centred, logo-first layout' },
 ];
 
 export const FIELD_LABELS: Record<CardFieldKey, string> = {

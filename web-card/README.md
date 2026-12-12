@@ -5,7 +5,8 @@ A tiny static site that shows a Tessera digital business card at
 who receive a card **don't need the app**: they see the card, can call / email /
 WhatsApp, and tap **Save contact** to download a vCard (`.vcf`).
 
-No build step, no framework, no analytics or third-party scripts.
+No framework and no third-party scripts. A tiny build script only injects the public
+configuration. Views are counted server-side by `get_public_card` (see *Views* below).
 
 ## How it works
 
@@ -15,7 +16,7 @@ No build step, no framework, no analytics or third-party scripts.
    `SECURITY DEFINER` and returns **only the fields the owner marked public**,
    or `null` if the card is unknown, inactive or deleted. Private fields never
    leave the database.
-3. The card is rendered with the same five templates as the app
+3. The card is rendered with the same nine templates as the app
    (`assets/styles.css`) and the vCard is generated in the browser
    (`assets/vcard.js`, a port of `src/features/vcard/build.ts`).
 
@@ -42,7 +43,33 @@ Content-Security-Policy in `vercel.json` / `_headers`.
 Then set `EXPO_PUBLIC_CARD_BASE_URL=https://<your-card-domain>` for the app
 build, so the app generates matching links and QR codes.
 
-## Deploy
+## Production deployment (EAS Hosting)
+
+The live site is **https://gajanan12-tessera.expo.app** (EAS Hosting, free tier, on the
+`@gajanan12/tessera` Expo project). `EXPO_PUBLIC_CARD_BASE_URL` in the EAS *production*
+environment points at it.
+
+```bash
+TESSERA_SUPABASE_URL=https://<ref>.supabase.co \
+TESSERA_SUPABASE_ANON_KEY=<anon key> \
+TESSERA_ANDROID_CERT_SHA256=<release signing SHA-256> \
+npm run web-card:deploy
+```
+
+`scripts/build.mjs` writes `web-card/dist` in the layout `eas deploy` serves in server
+mode: `client/` (assets, `.well-known/assetlinks.json`, `+not-found.html`) and `server/`
+(`index.html`, `card.html`, `c/[slug].html`, `404.html`, `_expo/routes.json` with the
+security headers and the `noindex` rule for `/c/*`). It refuses any key whose role is not
+`anon`. `npm run test:web-card` tests it.
+
+## Views
+
+Each page load sends a random, per-browser token (`localStorage`) with the slug. The
+database hashes it with a daily salt and counts one view per visitor, card and day; it
+stores no IP, user agent or location, skips crawlers and the card's owner, and caps views
+per network. Only the owner can read the counts (`card_view_stats`).
+
+## Other hosts
 
 - **Vercel**: import the `web-card/` folder as a project (framework: *Other*,
   no build command, output directory `.`). `vercel.json` adds the `/c/:slug`

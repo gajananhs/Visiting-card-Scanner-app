@@ -10,7 +10,7 @@
   var cfg = window.TESSERA_CONFIG || {};
   var app = document.getElementById('app');
   var SLUG_RE = /^[0-9A-Za-z]{10,32}$/;
-  var TEMPLATES = ['minimal', 'executive', 'split', 'studio', 'classic'];
+  var TEMPLATES = ['minimal', 'split', 'executive', 'classic', 'gradient', 'tech', 'premium', 'minimalist', 'studio'];
 
   /* ---------------------------------------------------------------- utils */
 
@@ -139,6 +139,23 @@
     return s && SLUG_RE.test(s) ? s : null;
   }
 
+  // Random per-browser token used only to de-duplicate views (one per visitor
+  // per day). It identifies nothing about the person and is hashed server-side.
+  function visitorToken() {
+    var key = 'tessera.visitor';
+    try {
+      var v = localStorage.getItem(key);
+      if (v && /^[A-Za-z0-9_-]{16,64}$/.test(v)) return v;
+      var bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      v = Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      localStorage.setItem(key, v);
+      return v;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function fetchCard(slug) {
     if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
       return Promise.reject(new Error('config'));
@@ -151,7 +168,7 @@
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify({ p_slug: slug }),
+      body: JSON.stringify(visitorToken() ? { p_slug: slug, p_visitor: visitorToken() } : { p_slug: slug }),
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
     }).then(function (res) {
@@ -243,12 +260,24 @@
       class: ['card', 'card--' + t.templateId, t.dark ? 'is-dark' : '', t.align === 'center' ? 'is-center' : '', 'font-' + t.font].join(' '),
       'aria-label': 'Business card of ' + (f.fullName || f.company || 'contact'),
     });
-    var surface =
-      t.templateId === 'executive' ? (t.dark ? '#0B0C0E' : '#1B1E24') : t.templateId === 'classic' ? (t.dark ? '#17181B' : '#FBF8F2') : t.dark ? '#141518' : '#FFFFFF';
+    var deep = mix(t.accentColor, t.dark ? '#05060A' : '#1A1240', t.dark ? 0.7 : 0.55);
+    var surfaces = {
+      executive: t.dark ? '#0B0C0E' : '#1B1E24',
+      classic: t.dark ? '#17181B' : '#FBF8F2',
+      gradient: mix(t.accentColor, deep, 0.5),
+      tech: t.dark ? '#0B0F14' : '#F4F6F9',
+      premium: mix(t.accentColor, '#06070A', t.dark ? 0.92 : 0.84),
+      minimalist: t.dark ? '#111111' : '#F3F2EE',
+    };
+    var surface = surfaces[t.templateId] || (t.dark ? '#141518' : '#FFFFFF');
+    var onSurface = readableOn(surface);
+    el.style.setProperty('--surface', surface);
+    el.style.setProperty('--deep', deep);
+    el.style.setProperty('--c-text', onSurface === '#FFFFFF' ? '#F4F4F1' : '#14161A');
+    el.style.setProperty('--c-muted', onSurface === '#FFFFFF' ? '#A9AEB8' : '#5C616B');
     el.style.setProperty('--accent', t.accentColor);
     el.style.setProperty('--on-accent', readableOn(t.accentColor));
     el.style.setProperty('--accent-text', legibleAccent(t.accentColor, surface));
-    el.style.setProperty('--surface', surface);
     el.style.setProperty('--avatar-bg', mix(t.accentColor, readableOn(t.accentColor), 0.16));
 
     var inner;
@@ -295,6 +324,57 @@
               })
               .join('   ·   '),
           }),
+        ];
+        break;
+      case 'gradient':
+        inner = [
+          h('div', { class: 'c-top' }, [avatar(card), card.logoUrl ? h('div', { class: 'grad-logo' }, [logo(card)]) : null]),
+          identity({ fullName: f.fullName, designation: [f.designation, f.company].filter(Boolean).join(' · ') }),
+          lineList(lines, 3),
+        ];
+        break;
+      case 'tech':
+        inner = [
+          h('div', { class: 'tech-brace', text: '{}', 'aria-hidden': 'true' }),
+          h('div', { class: 'c-top' }, [
+            h('div', { class: 'tech-bar' }, [h('i'), h('i'), h('i'), f.company ? h('span', { class: 'tech-path', text: '~/' + f.company }) : null]),
+            logo(card),
+          ]),
+          h('div', { class: 'c-id' }, [
+            f.fullName ? h('div', { class: 'c-name', text: f.fullName }) : null,
+            f.designation ? h('div', { class: 'tech-role', text: '> ' + f.designation }) : null,
+          ]),
+          lineList(lines, 3, 'tech-lines'),
+        ];
+        break;
+      case 'premium':
+        inner = [
+          h('div', { class: 'prem-corner', 'aria-hidden': 'true' }),
+          h('div', { class: 'prem-rule', 'aria-hidden': 'true' }),
+          h('div', { class: 'prem-top' }, [avatar(card), logo(card, 'prem-logo')]),
+          h('div', { class: 'c-id' }, [
+            f.fullName ? h('div', { class: 'c-name', text: f.fullName }) : null,
+            f.designation || f.company ? h('div', { class: 'prem-role', text: [f.designation, f.company].filter(Boolean).join('  ·  ') }) : null,
+          ]),
+          lineList(lines, 3),
+        ];
+        break;
+      case 'minimalist':
+        inner = [
+          h('div', { class: 'c-top' }, [
+            h('div', { class: 'mm-brand' }, [h('i'), f.company ? h('span', { text: f.company }) : null]),
+            logo(card),
+          ]),
+          h('div', { class: 'mm-bottom' }, [
+            identity({ fullName: f.fullName, designation: f.designation }),
+            h(
+              'div',
+              { class: 'mm-contact' },
+              lines.slice(0, 3).map(function (l) {
+                return h('div', { text: l.text });
+              }),
+            ),
+          ]),
         ];
         break;
       default:

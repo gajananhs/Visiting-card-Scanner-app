@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { DigitalCard } from '@/types/models';
+import { CARD_TEMPLATE_IDS, type DigitalCard } from '@/types/models';
 
 /**
  * Card builder form. Validation is lenient on purpose (people type handles,
@@ -19,7 +19,7 @@ export const cardFormSchema = z.object({
   kind: z.enum(['personal', 'company', 'freelance']),
   isActive: z.boolean(),
   theme: z.object({
-    templateId: z.enum(['minimal', 'executive', 'split', 'studio', 'classic']),
+    templateId: z.enum(CARD_TEMPLATE_IDS),
     accentColor: z.string().regex(HEX_RE, 'Pick a colour'),
     font: z.enum(['sans', 'serif', 'mono']),
     align: z.enum(['left', 'center']),

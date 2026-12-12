@@ -172,6 +172,116 @@ begin
     'view does not bump sync cursor';
 end $$;
 
+
+-- ---- card view analytics
+reset role;
+select set_config('request.headers', '{}', false);
+do $$
+declare
+  base int;
+begin
+  base := (select view_count from public.digital_cards where id = 'cccccccc-0000-0000-0000-000000000001');
+  assert (select count(*) from public.card_views where card_id = 'cccccccc-0000-0000-0000-000000000001') = base,
+    'each counted view has one row';
+end $$;
+
+set role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', false);
+do $$
+declare
+  before int;
+begin
+  reset role;
+  before := (select view_count from public.digital_cards where id = 'cccccccc-0000-0000-0000-000000000001');
+  set role anon;
+  -- same visitor refreshing: one view; another visitor: one more
+  perform public.get_public_card('AbCdEf1234567x', 'visitorAAAAAAAAAAAAAAAA1');
+  perform public.get_public_card('AbCdEf1234567x', 'visitorAAAAAAAAAAAAAAAA1');
+  perform public.get_public_card('AbCdEf1234567x', 'visitorBBBBBBBBBBBBBBBB2');
+  -- crawler / link preview is not counted
+  perform set_config('request.headers', '{"user-agent":"WhatsApp/2.23 A"}', false);
+  perform public.get_public_card('AbCdEf1234567x', 'visitorCCCCCCCCCCCCCCCC3');
+  perform set_config('request.headers', '{"user-agent":"Mozilla/5.0","x-forwarded-for":"203.0.113.9, 10.0.0.1"}', false);
+  -- the public payload is unchanged by the visitor argument
+  assert not (public.get_public_card('AbCdEf1234567x', 'visitorDDDDDDDDDDDDDDDD4') -> 'fields' ? 'address'), 'private field hidden';
+  -- anonymous callers read no analytics
+  begin
+    perform count(*) from public.card_views;
+    raise exception 'anon read card_views';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.card_view_stats(30);
+    raise exception 'anon ran card_view_stats';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.card_views (card_id, user_id, visitor_hash, net_hash)
+    values ('cccccccc-0000-0000-0000-000000000001', 'user_2AAAAAAAAAAAAAAAAAAAAAAAAAA', repeat('a', 64), repeat('a', 64));
+    raise exception 'anon inserted a view';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  assert (select view_count from public.digital_cards where id = 'cccccccc-0000-0000-0000-000000000001') = before + 3,
+    'refresh deduped, bot skipped, distinct visitors counted';
+  assert not exists (select 1 from public.card_views where visitor_hash ~ 'visitor|203\.0'), 'no raw visitor data stored';
+end $$;
+
+-- per-network cap: many fake visitor tokens from one address count at most 20
+do $$
+declare
+  before int;
+  i int;
+begin
+  before := (select count(*) from public.card_views where card_id = 'cccccccc-0000-0000-0000-000000000001');
+  perform set_config('request.headers', '{"user-agent":"Mozilla/5.0","x-forwarded-for":"198.51.100.7"}', false);
+  set role anon;
+  for i in 1..40 loop
+    perform public.get_public_card('AbCdEf1234567x', 'flood' || lpad(i::text, 16, '0'));
+  end loop;
+  reset role;
+  assert (select count(*) from public.card_views where card_id = 'cccccccc-0000-0000-0000-000000000001') = before + 20,
+    'per-network daily cap';
+  perform set_config('request.headers', '{}', false);
+end $$;
+
+-- the owner opening their own card is not counted; owner sees own stats only
+set role authenticated;
+select pg_temp.as_user('user_2AAAAAAAAAAAAAAAAAAAAAAAAAA');
+do $$
+declare
+  before int;
+begin
+  before := (select coalesce(sum(views), 0) from public.card_view_stats(30));
+  perform public.get_public_card('AbCdEf1234567x');
+  assert (select coalesce(sum(views), 0) from public.card_view_stats(30)) = before, 'owner view not counted';
+  assert before > 0, 'owner sees own stats';
+  assert (select count(*) from public.card_views) = before, 'owner reads own rows';
+  begin
+    perform visitor_hash from public.card_views limit 1;
+    raise exception 'visitor hash readable';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- another signed-in user: their view counts (as app), they see none of A's analytics
+select pg_temp.as_user('user_2BBBBBBBBBBBBBBBBBBBBBBBBBB');
+do $$ begin
+  perform public.get_public_card('AbCdEf1234567x');
+  assert (select count(*) from public.card_view_stats(366)) = 0, 'B sees no analytics of A';
+  assert (select count(*) from public.card_views) = 0, 'B reads no view rows of A';
+  begin
+    update public.card_views set day = day - 1;
+    delete from public.card_views;
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+do $$ begin
+  assert exists (select 1 from public.card_views where source = 'app'), 'signed-in viewer counted as app';
+  assert (select count(*) from public.card_view_salts) = 1, 'one salt per day';
+end $$;
+
 -- ---- storage: first folder must be the caller's Clerk id, in every bucket
 set role authenticated;
 select pg_temp.as_user('user_2AAAAAAAAAAAAAAAAAAAAAAAAAA');

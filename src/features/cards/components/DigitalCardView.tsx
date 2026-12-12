@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { Globe, Mail, MapPin, MessageCircle, Phone, type LucideIcon } from 'lucide-react-native';
 import { memo, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
 
 import { fontFamily as inter } from '@/theme/tokens';
 import type { CardFont } from '@/types/models';
@@ -384,10 +384,166 @@ function Classic({ d, k, accent, dark, fontKind, compact }: TemplateProps) {
   );
 }
 
-const TEMPLATE_VIEWS = { minimal: Minimal, executive: Executive, split: Split, studio: Studio, classic: Classic } as const;
+/* Creative Gradient: full-bleed diagonal gradient from the accent colour. */
+function Gradient({ d, k, w, h, accent, dark, center, fontKind, compact }: TemplateProps) {
+  const deep = mix(accent, dark ? '#05060A' : '#1A1240', dark ? 0.7 : 0.55);
+  const mid = mix(accent, deep, 0.5);
+  const fg = readableOn(mid);
+  const muted = withAlpha(fg, 0.78);
+  const p: Palette = { bg: mid, text: fg, muted, faint: withAlpha(fg, 0.2), accent: fg, accentText: mid };
+  return (
+    <View style={[styles.fill, { backgroundColor: mid }]}>
+      <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={accent} />
+            <Stop offset="1" stopColor={deep} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={w} height={h} fill="url(#grad)" />
+        <Circle cx={w * 0.92} cy={h * 0.08} r={h * 0.55} fill={fg} fillOpacity={0.07} />
+        <Circle cx={w * 0.78} cy={h * 1.05} r={h * 0.32} fill={fg} fillOpacity={0.06} />
+      </Svg>
+      <View style={[styles.fill, { padding: 18 * k, justifyContent: 'space-between' }]}>
+        <View style={[styles.rowBetween, center && styles.centerCol]}>
+          <Avatar d={d} size={44 * k} bg={withAlpha(fg, 0.16)} fg={fg} ring={{ color: withAlpha(fg, 0.5), width: 1.5 * k }} fontKind={fontKind} />
+          {d.logoUri && !center ? (
+            <View style={{ backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 7 * k, paddingHorizontal: 6 * k, paddingVertical: 3 * k }}>
+              <Image source={{ uri: d.logoUri }} style={{ width: 52 * k, height: 16 * k }} contentFit="contain" />
+            </View>
+          ) : null}
+        </View>
+        <View style={{ alignItems: center ? 'center' : 'flex-start', gap: 2 * k }}>
+          <T style={[font(fontKind, 'bold'), { fontSize: 20 * k, color: fg, letterSpacing: -0.4 * k }]}>{d.name}</T>
+          {d.designation || d.company ? (
+            <T style={[font(fontKind, 'medium'), { fontSize: 10.5 * k, color: muted }]}>{[d.designation, d.company].filter(Boolean).join(' · ')}</T>
+          ) : null}
+        </View>
+        {compact ? <View /> : <Lines d={d} k={k} p={p} fontKind={fontKind} max={3} center={center} iconColor={fg} />}
+      </View>
+    </View>
+  );
+}
+
+/* Tech Professional: terminal-inspired, monospace labels, bracket motif. */
+function Tech({ d, k, w, h, accent, dark, center, fontKind, compact }: TemplateProps) {
+  const p = surfacePalette(dark ? '#0B0F14' : '#F4F6F9', accent);
+  const mono = font('mono', 'medium');
+  return (
+    <View style={[styles.fill, { backgroundColor: p.bg }]}>
+      <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <Rect key={i} x={0} y={(h / 7) * i} width={w} height={StyleSheet.hairlineWidth} fill={p.text} fillOpacity={0.05} />
+        ))}
+      </Svg>
+      <Text
+        allowFontScaling={false}
+        style={[mono, { position: 'absolute', right: 10 * k, top: -14 * k, fontSize: 110 * k, color: withAlpha(p.accent, 0.08) }]}
+      >
+        {'{}'}
+      </Text>
+      <View style={[styles.fill, { padding: 18 * k, justifyContent: 'space-between' }]}>
+        <View style={[styles.rowBetween, center && styles.centerCol]}>
+          <View style={[styles.line, { gap: 4 * k }]}>
+            {['#FF5F57', '#FEBC2E', '#28C840'].map((c) => (
+              <View key={c} style={{ width: 6 * k, height: 6 * k, borderRadius: 3 * k, backgroundColor: c }} />
+            ))}
+            {d.company ? <T style={[mono, { fontSize: 8.6 * k, color: p.accent, marginLeft: 4 * k, maxWidth: 170 * k }]}>{`~/${d.company}`}</T> : null}
+          </View>
+          {d.logoUri && !center ? <Logo uri={d.logoUri} size={18 * k} /> : null}
+        </View>
+        <View style={{ alignItems: center ? 'center' : 'flex-start', gap: 2 * k }}>
+          <T style={[font(fontKind, 'semibold'), { fontSize: 19 * k, color: p.text, letterSpacing: -0.3 * k }]}>{d.name}</T>
+          {d.designation ? <T style={[mono, { fontSize: 9.4 * k, color: p.accent }]}>{`> ${d.designation}`}</T> : null}
+        </View>
+        {compact ? <View /> : (
+          <View style={{ borderLeftWidth: center ? 0 : 2 * k, borderLeftColor: withAlpha(p.accent, 0.5), paddingLeft: center ? 0 : 7 * k }}>
+            <Lines d={d} k={k} p={p} fontKind={fontKind} max={3} center={center} />
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/* Premium Business: tinted deep surface, accent corner, spaced capitals. */
+function Premium({ d, k, w, h, accent, dark, center, fontKind, compact }: TemplateProps) {
+  const p = surfacePalette(mix(accent, '#06070A', dark ? 0.92 : 0.84), accent);
+  const gold = p.accent;
+  return (
+    <View style={[styles.fill, { backgroundColor: p.bg }]}>
+      <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+        <Polygon points={`${w * 0.72},0 ${w},0 ${w},${h * 0.5}`} fill={gold} fillOpacity={0.9} />
+        <Polygon points={`${w * 0.62},0 ${w * 0.7},0 ${w},${h * 0.56} ${w},${h * 0.7}`} fill={gold} fillOpacity={0.25} />
+      </Svg>
+      <View style={{ position: 'absolute', left: 14 * k, right: 14 * k, bottom: 12 * k, height: StyleSheet.hairlineWidth * 2, backgroundColor: withAlpha(gold, 0.5) }} />
+      <View style={[styles.fill, { padding: 20 * k, paddingBottom: 20 * k, justifyContent: 'space-between' }]}>
+        <View style={[styles.row, { gap: 12 * k, alignItems: 'center' }, center && styles.centerCol]}>
+          <Avatar d={d} size={50 * k} bg={withAlpha(gold, 0.18)} fg={gold} ring={{ color: gold, width: 1.5 * k }} fontKind={fontKind} />
+          {d.logoUri && !center ? <Logo uri={d.logoUri} size={18 * k} style={{ alignItems: 'flex-start' }} /> : null}
+        </View>
+        <View style={{ alignItems: center ? 'center' : 'flex-start', gap: 3 * k }}>
+          <T style={[font(fontKind, 'semibold'), { fontSize: 19 * k, color: p.text, letterSpacing: 0.2 * k }]}>{d.name}</T>
+          {d.designation || d.company ? (
+            <T style={[font(fontKind, 'medium'), { fontSize: 8.4 * k, color: gold, letterSpacing: 1.8 * k, textTransform: 'uppercase' }]}>
+              {[d.designation, d.company].filter(Boolean).join('  ·  ')}
+            </T>
+          ) : null}
+        </View>
+        {compact ? <View /> : <Lines d={d} k={k} p={p} fontKind={fontKind} max={3} center={center} iconColor={gold} />}
+      </View>
+    </View>
+  );
+}
+
+/* Modern Minimalist: generous whitespace, oversized name, no icons. */
+function Minimalist({ d, k, accent, dark, center, fontKind, compact }: TemplateProps) {
+  const p = surfacePalette(dark ? '#111111' : '#F3F2EE', accent);
+  const contact = d.lines.slice(0, 3);
+  return (
+    <View style={[styles.fill, { backgroundColor: p.bg, padding: 20 * k, justifyContent: 'space-between' }]}>
+      <View style={[styles.rowBetween, center && styles.centerCol]}>
+        <View style={[styles.line, { gap: 6 * k }]}>
+          <View style={{ width: 8 * k, height: 8 * k, borderRadius: 4 * k, backgroundColor: p.accent }} />
+          {d.company ? (
+            <T style={[font(fontKind, 'medium'), { fontSize: 8.4 * k, color: p.muted, letterSpacing: 1.4 * k, textTransform: 'uppercase', maxWidth: 170 * k }]}>{d.company}</T>
+          ) : null}
+        </View>
+        {d.logoUri && !center ? <Logo uri={d.logoUri} size={18 * k} /> : null}
+      </View>
+      <View style={center ? styles.centerCol : [styles.rowBetween, { alignItems: 'flex-end', gap: 10 * k }]}>
+        <View style={{ flexShrink: 1, alignItems: center ? 'center' : 'flex-start' }}>
+          <T style={[font(fontKind, 'bold'), { fontSize: 24 * k, color: p.text, letterSpacing: -0.8 * k }]}>{d.name}</T>
+          {d.designation ? <T style={[font(fontKind, 'regular'), { fontSize: 10 * k, color: p.muted, marginTop: 2 * k }]}>{d.designation}</T> : null}
+        </View>
+        {compact ? null : (
+          <View style={{ alignItems: center ? 'center' : 'flex-end', gap: 2 * k, marginTop: center ? 8 * k : 0 }}>
+            {contact.map((l) => (
+              <T key={l.kind} style={[font(fontKind, 'regular'), { fontSize: 8.8 * k, color: p.text, maxWidth: 150 * k, textAlign: center ? 'center' : 'right' }]}>
+                {l.text}
+              </T>
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const TEMPLATE_VIEWS = {
+  minimal: Minimal,
+  executive: Executive,
+  split: Split,
+  studio: Studio,
+  classic: Classic,
+  gradient: Gradient,
+  tech: Tech,
+  premium: Premium,
+  minimalist: Minimalist,
+} as const;
 
 /**
- * Renders a digital business card in one of five templates at any width
+ * Renders a digital business card in one of nine templates at any width
  * (credit-card proportions). Everything scales from a 340-pt design grid.
  */
 export const DigitalCardView = memo(function DigitalCardView({

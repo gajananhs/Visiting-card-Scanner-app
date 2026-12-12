@@ -1,4 +1,4 @@
-import type { CardFields, CardTheme, CardVisibility, ContactDraft, SocialKind } from '@/types/models';
+import { CARD_TEMPLATE_IDS, type CardFields, type CardTheme, type CardVisibility, type ContactDraft, type SocialKind } from '@/types/models';
 
 import { defaultCardTheme, emptyCardFields } from './model';
 import type { CardLike } from './display';
@@ -42,7 +42,7 @@ export function publicPayloadToCard(p: PublicCardPayload): CardLike {
   const t = p.theme ?? {};
   const base = defaultCardTheme();
   const theme: CardTheme = {
-    templateId: (['minimal', 'executive', 'split', 'studio', 'classic'] as const).includes(t.templateId as never)
+    templateId: (CARD_TEMPLATE_IDS as readonly string[]).includes(t.templateId as string)
       ? (t.templateId as CardTheme['templateId'])
       : base.templateId,
     accentColor: typeof t.accentColor === 'string' && /^#[0-9a-f]{6}$/i.test(t.accentColor) ? t.accentColor : base.accentColor,

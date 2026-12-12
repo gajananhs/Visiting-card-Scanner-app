@@ -290,7 +290,19 @@ export interface DocumentItem {
 
 export type CardKind = 'personal' | 'company' | 'freelance';
 
-export type CardTemplateId = 'minimal' | 'executive' | 'split' | 'studio' | 'classic';
+export const CARD_TEMPLATE_IDS = [
+  'minimal',
+  'split',
+  'executive',
+  'classic',
+  'gradient',
+  'tech',
+  'premium',
+  'minimalist',
+  'studio',
+] as const;
+
+export type CardTemplateId = (typeof CARD_TEMPLATE_IDS)[number];
 
 export type CardFont = 'sans' | 'serif' | 'mono';
 
