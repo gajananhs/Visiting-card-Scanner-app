@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { ChevronRight, ScanLine } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Button, Card, Screen, ScreenHeader, Text, ToggleRow } from '@/components/ui';
+import { Button, Card, ScalePressable, Screen, ScreenHeader, Text, ToggleRow } from '@/components/ui';
 import { contactsRepo, eventsRepo, notesRepo } from '@/db';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { emptyDraft } from '@/features/contacts/draft';
@@ -10,11 +11,13 @@ import { ContactDraftEditor } from '@/features/contacts/components/ContactDraftE
 import { isDirty, MODAL_EDGES, prepareDraft } from '@/features/contacts/hooks';
 import type { ContactDraftErrors } from '@/features/contacts/validation';
 import { findDuplicates, isStrongMatch } from '@/features/duplicates';
+import { startScanSession } from '@/features/scanner/session';
 import { haptics } from '@/lib/haptics';
 import { displayName } from '@/lib/strings';
 import { actionSheet, confirm } from '@/stores/dialogStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { toast } from '@/stores/toastStore';
+import { useTheme } from '@/theme';
 import type { ContactDraft, ContactSource } from '@/types/models';
 
 function parsePrefill(raw: string | undefined): Partial<ContactDraft> {
@@ -35,6 +38,7 @@ const SOURCE_SUMMARY: Partial<Record<ContactSource, string>> = {
 };
 
 export default function NewContactScreen() {
+  const theme = useTheme();
   const params = useLocalSearchParams<{ prefill?: string; eventId?: string }>();
   const activeEventId = useSettingsStore((s) => s.activeEventId);
   // Opened from an event screen, or while event mode is on: offer to add the visitor there.
@@ -77,6 +81,25 @@ export default function NewContactScreen() {
       if (!discard) return;
     }
     router.back();
+  };
+
+  /**
+   * Hands over to the existing card scanner (camera, gallery or auto-capture).
+   * Its review screen is this same contact form, filled from on-device OCR, with
+   * duplicate detection; saving keeps the card images and the original OCR text.
+   */
+  const scanCard = async () => {
+    if (isDirty(draft, initial)) {
+      const ok = await confirm({
+        title: 'Scan a business card instead?',
+        message: 'The scanned details replace what you typed here. You can review and edit everything before saving.',
+        confirmLabel: 'Scan card',
+        cancelLabel: 'Keep typing',
+      });
+      if (!ok) return;
+    }
+    startScanSession({ eventId: event && addToEvent ? event.id : null, batch: false });
+    router.replace('/scan/camera');
   };
 
   const create = async (d: ContactDraft) => {
@@ -139,6 +162,27 @@ export default function NewContactScreen() {
       header={<ScreenHeader title="New contact" back="close" onBack={close} />}
       footer={<Button label="Save contact" onPress={save} loading={saving} fullWidth size="lg" />}
     >
+      {!fromQr ? (
+        <ScalePressable
+          onPress={() => void scanCard()}
+          accessibilityRole="button"
+          accessibilityLabel="Scan Business Card"
+          accessibilityHint="Opens the camera. You can also pick a photo from your gallery."
+          testID="scan-business-card"
+          style={[styles.scan, { backgroundColor: theme.colors.accentSoft, borderRadius: theme.radii.lg }]}
+        >
+          <View style={[styles.scanIcon, { backgroundColor: theme.colors.accent }]}>
+            <ScanLine size={20} color={theme.colors.onAccent} />
+          </View>
+          <View style={styles.flex}>
+            <Text variant="bodyStrong">Scan Business Card</Text>
+            <Text variant="footnote" color="textSecondary">
+              Camera or gallery · fills in name, phones, emails, address and more for you to check
+            </Text>
+          </View>
+          <ChevronRight size={18} color={theme.colors.textSecondary} />
+        </ScalePressable>
+      ) : null}
       {fromQr ? (
         <View style={styles.banner}>
           <Text variant="footnote" color="textSecondary">
@@ -162,6 +206,9 @@ export default function NewContactScreen() {
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  scan: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 16 },
+  scanIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   banner: { paddingBottom: 16 },
   event: { marginBottom: 16, paddingVertical: 0 },
 });
