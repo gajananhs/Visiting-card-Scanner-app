@@ -84,7 +84,7 @@ The `production` environment, used by the `production-apk` profile, needs:
 
 Add the publishable key yourself (expo.dev → Tessera → Environment variables → production, visibility *Plain text*; it is public), or give it to Claude to add with `eas env:create`.
 
-Without the publishable key, the app builds in **local mode**: no sign-in, no cloud sync.
+Sign-in is mandatory. Without the publishable key the app cannot be used: it stays on the sign-in screen and says sign-in isn't configured.
 
 ## 7. Verify (Claude, after steps 1–6)
 

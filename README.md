@@ -1,6 +1,6 @@
-# Tessera
+# Event Card Scanner by Canares
 
-Tessera is a native mobile app for **Android and iOS**, built with React Native and Expo. It does three jobs:
+Event Card Scanner by Canares (project codename Tessera; Android package `app.tessera.cards`) is a native mobile app for **Android and iOS**, built with React Native and Expo. It does three jobs:
 
 1. **Scans business cards** on the device. Google ML Kit OCR reads the card, a parser built for business cards splits it into fields, and you review the result. Each field shows a confidence level, and Tessera warns you if the contact already exists.
 2. **Makes your own digital business cards.** There are five templates, and you choose which fields are public. You share a card with a QR code, a link, WhatsApp or a `.vcf` file, and people who receive it don't need the app.
@@ -31,7 +31,7 @@ cp .env.example .env.local   # optional: Supabase + card site URL
 npx expo run:android         # or: npx expo run:ios (macOS + Xcode)
 ```
 
-With no Supabase variables set, the app runs in **local mode**: everything works offline on the device, and the sign-in and sync screens explain that cloud sync isn't configured.
+Signing in with Google is **required**: onboarding ends with *Continue with Google* and every app screen sits in the `src/app/(app)` route group, which only exists while a Clerk session is active (deep links included). Without `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` the app stays on the sign-in screen and explains that sign-in isn't configured. Once signed in, data is stored on the device first and works offline.
 
 Checks:
 

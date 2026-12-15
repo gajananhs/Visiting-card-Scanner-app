@@ -1,11 +1,9 @@
-import { router } from 'expo-router';
 import { Cloud, CloudOff, RefreshCw } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { Button, Card, GroupLabel, ListGroup, ListRow, Screen, ScreenHeader, Text, ToggleRow } from '@/components/ui';
 import { requestSync } from '@/features/sync/syncService';
 import { formatDateTime } from '@/lib/dates';
-import { isSupabaseConfigured } from '@/services/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
@@ -36,10 +34,8 @@ export default function SyncSettings() {
         <Text variant="title3">{signedIn ? STATE_LABEL[sync.state] : 'Cloud backup is off'}</Text>
         <Text variant="footnote" color="textSecondary" align="center">
           {signedIn
-            ? 'Tessera works offline first. Changes are saved on this phone instantly and synced to your account in the background.'
-            : isSupabaseConfigured
-              ? 'Sign in to back up your contacts and use them on another phone. Everything keeps working offline either way.'
-              : 'This build has no cloud project configured, so all data stays on this phone. See docs/SUPABASE_SETUP.md.'}
+            ? 'Event Card Scanner works offline first. Changes are saved on this phone instantly and synced to your account in the background.'
+            : 'Your session is being restored. Changes are saved on this phone and sync once you are signed in.'}
         </Text>
         {signedIn ? (
           <Button
@@ -49,8 +45,6 @@ export default function SyncSettings() {
             onPress={() => void requestSync()}
             loading={sync.state === 'syncing'}
           />
-        ) : isSupabaseConfigured ? (
-          <Button label="Sign in" variant="accent" onPress={() => router.push('/auth/sign-in')} />
         ) : null}
       </Card>
 

@@ -1,37 +1,41 @@
 // Import each weight from its own entry point: the package index references all
 // 18 Inter files, which would ship ~6 MB of unused fonts in every build.
 import { ClerkProvider } from '@clerk/expo';
+import { resourceCache } from '@clerk/expo/resource-cache';
 import { tokenCache } from '@clerk/expo/token-cache';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { RootNavigator } from '@/components/navigation/RootNavigator';
 import { StartupError } from '@/components/StartupError';
-import { DialogHost, ToastHost } from '@/components/ui';
 import { initDatabase } from '@/db';
 import { ClerkAuthBridge } from '@/features/auth/ClerkAuthBridge';
+import { gateFor, type GateState } from '@/features/auth/gate';
 import { configureNotifications } from '@/features/reminders/notifications';
 import { listenForReminderResponses, reconcileReminderNotifications } from '@/features/reminders/service';
 import { startSyncService } from '@/features/sync/syncService';
 import { clerkPublishableKey, isClerkConfigured } from '@/services/clerk';
+import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
-import { ThemeProvider, useTheme } from '@/theme';
+import { ThemeProvider } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
 SplashScreen.setOptions({ duration: 250, fade: true });
 
 export const unstable_settings = {
-  initialRouteName: '(tabs)',
+  initialRouteName: '(app)',
 };
+
+/** How long to wait for Clerk to restore a saved session before showing sign-in. */
+const AUTH_RESTORE_TIMEOUT_MS = 10_000;
 
 const subscribeToHydration = (onChange: () => void) => useSettingsStore.persist.onFinishHydration(onChange);
 const isHydrated = () => useSettingsStore.persist.hasHydrated();
@@ -67,10 +71,13 @@ export default function RootLayout() {
   }, [dbReady]);
 
   const ready = (fontsLoaded || Boolean(fontError)) && settingsReady && (dbReady || Boolean(dbError));
+  const gate = useGate(ready);
 
+  // The splash stays up while Clerk restores a saved session, so a signed-in
+  // person never sees the sign-in screen flash by.
   useEffect(() => {
-    if (ready) SplashScreen.hide();
-  }, [ready]);
+    if (ready && (gate !== 'loading' || dbError)) SplashScreen.hide();
+  }, [ready, gate, dbError]);
 
   if (!ready) return null;
 
@@ -79,7 +86,7 @@ export default function RootLayout() {
       <GestureHandlerRootView style={styles.flex}>
         <SafeAreaProvider>
           <ThemeProvider>
-            {dbError ? <StartupError error={dbError} /> : <RootNavigator />}
+            {dbError ? <StartupError error={dbError} /> : <RootNavigator gate={gate} />}
           </ThemeProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>
@@ -87,58 +94,30 @@ export default function RootLayout() {
   );
 }
 
+function useGate(started: boolean): GateState {
+  const status = useAuthStore((s) => s.status);
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    if (!started) return;
+    const t = setTimeout(() => setTimedOut(true), AUTH_RESTORE_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [started]);
+  return gateFor(status, { clerkConfigured: isClerkConfigured, timedOut });
+}
+
 /**
- * Clerk session for the whole app (Google sign-in only). The session is kept in
- * the encrypted secure store, so it survives restarts; without a publishable key
- * the app runs in local mode and never shows sign-in.
+ * Clerk session for the whole app (Google sign-in is required). The session is
+ * kept in the encrypted secure store, so it survives restarts, and Clerk's
+ * resource cache lets a signed-in person open the app offline. Without a
+ * publishable key nobody can sign in and the app stays on the sign-in screen.
  */
 function AuthProvider({ children }: { children: ReactNode }) {
   if (!isClerkConfigured) return children;
   return (
-    <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache}>
+    <ClerkProvider publishableKey={clerkPublishableKey} tokenCache={tokenCache} __experimental_resourceCache={resourceCache}>
       <ClerkAuthBridge />
       {children}
     </ClerkProvider>
-  );
-}
-
-function RootNavigator() {
-  const theme = useTheme();
-  const modal = { presentation: 'modal' as const };
-  return (
-    <View style={[styles.flex, { backgroundColor: theme.colors.background }]}>
-      <StatusBar style={theme.dark ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: theme.colors.background },
-          animation: 'default',
-        }}
-      >
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
-        <Stack.Screen
-          name="scan/camera"
-          options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }}
-        />
-        <Stack.Screen name="scan/review" options={{ gestureEnabled: false }} />
-        <Stack.Screen name="contact/new" options={modal} />
-        <Stack.Screen name="contact/[id]/edit" options={modal} />
-        <Stack.Screen name="contact/[id]/note" options={modal} />
-        <Stack.Screen name="contact/[id]/activity" options={modal} />
-        <Stack.Screen name="contact/[id]/message" options={modal} />
-        <Stack.Screen name="templates" options={modal} />
-        <Stack.Screen name="contact/merge" options={modal} />
-        <Stack.Screen name="reminders/edit" options={modal} />
-        <Stack.Screen name="events/edit" options={modal} />
-        <Stack.Screen name="cards/[id]/share" options={modal} />
-        <Stack.Screen name="auth/sign-in" options={modal} />
-        <Stack.Screen name="auth/callback" options={{ animation: 'fade' }} />
-        <Stack.Screen name="tags" options={modal} />
-      </Stack>
-      <DialogHost />
-      <ToastHost />
-    </View>
   );
 }
 

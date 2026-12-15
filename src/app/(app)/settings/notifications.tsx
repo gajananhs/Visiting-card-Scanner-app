@@ -48,7 +48,7 @@ export default function NotificationSettings() {
               Notifications are blocked
             </Text>
             <Text variant="footnote" color="textSecondary">
-              Allow notifications for Tessera in system settings to get follow-up reminders.
+              Allow notifications for Event Card Scanner in system settings to get follow-up reminders.
             </Text>
             <Button label="Open settings" variant="secondary" size="sm" onPress={() => void Linking.openSettings()} style={styles.warningButton} />
           </View>

@@ -4,7 +4,12 @@ const mockCreateClient = jest.fn((..._args: unknown[]) => ({}));
 let mockSession: { getToken: () => unknown } | null = { getToken: () => mockGetToken() };
 
 jest.mock('@clerk/expo', () => ({
-  getClerkInstance: () => ({ session: mockSession, signOut: () => mockSignOut() }),
+  getClerkInstance: () => ({
+    get session() {
+      return mockSession;
+    },
+    signOut: () => mockSignOut(),
+  }),
 }));
 jest.mock('@supabase/supabase-js', () => ({ createClient: (...a: unknown[]) => mockCreateClient(...a) }));
 jest.mock('react-native-url-polyfill/auto', () => ({}));
@@ -51,10 +56,27 @@ it('sends no token when signed out or when refreshing fails offline', async () =
   await expect(clerk.getSessionToken()).resolves.toBeNull();
 });
 
-it('signs out without throwing even if Clerk cannot be reached', async () => {
+it('signs out by ending the Clerk session', async () => {
+  const { clerk } = await load();
+  mockSignOut.mockImplementation(async () => {
+    mockSession = null;
+  });
+  await expect(clerk.clerkSignOut()).resolves.toBeUndefined();
+  expect(mockSignOut).toHaveBeenCalledTimes(1);
+});
+
+it('refuses to report a sign-out that did not happen (offline), so no session stays cached', async () => {
   const { clerk } = await load();
   mockSignOut.mockRejectedValue(new Error('offline'));
-  await expect(clerk.clerkSignOut()).resolves.toBeUndefined();
+  await expect(clerk.clerkSignOut()).rejects.toThrow(/Couldn't sign out/);
+  mockSignOut.mockResolvedValue(undefined); // "succeeded" but the session is still there
+  await expect(clerk.clerkSignOut()).rejects.toThrow(/Couldn't sign out/);
+});
+
+it('clears local state after account deletion even if Clerk cannot be reached', async () => {
+  const { clerk } = await load();
+  mockSignOut.mockRejectedValue(new Error('offline'));
+  await expect(clerk.clerkSignOutQuietly()).resolves.toBeUndefined();
 });
 
 it('runs in local mode without a Clerk key', async () => {

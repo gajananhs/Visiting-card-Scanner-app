@@ -7,6 +7,7 @@ import { isDocumentScannerAvailable } from '@/features/scanner/documentScanner';
 import { isOcrAvailable } from '@/features/ocr/engine';
 import { isSupabaseConfigured } from '@/services/supabase/client';
 import { useTheme } from '@/theme';
+import { APP_NAME } from '@/lib/brand';
 
 export default function About() {
   const theme = useTheme();
@@ -18,7 +19,9 @@ export default function About() {
         <View style={[styles.logo, { backgroundColor: theme.colors.primary }]}>
           <View style={[styles.logoCard, { backgroundColor: theme.colors.accent }]} />
         </View>
-        <Text variant="title2">Tessera</Text>
+        <Text variant="title2" align="center">
+          {APP_NAME}
+        </Text>
         <Text variant="footnote" color="textSecondary">
           Version {version}
           {build ? ` (${build})` : ''}
@@ -34,7 +37,7 @@ export default function About() {
       </ListGroup>
 
       <Text variant="caption" color="textTertiary" style={styles.footer}>
-        Tessera is built with React Native and Expo. Open-source licences of bundled libraries are listed in the
+        {APP_NAME} is built with React Native and Expo. Open-source licences of bundled libraries are listed in the
         repository. Brand names of social networks are trademarks of their owners.
       </Text>
     </Screen>

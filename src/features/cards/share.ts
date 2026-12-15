@@ -72,7 +72,7 @@ export async function saveQrPngToGallery(base64Png: string, name: string): Promi
   try {
     const perm = await requestPermissionsAsync(true, ['photo']);
     if (!perm.granted) {
-      return { ok: false, reason: 'denied', message: 'Photo access is off. Allow Tessera to save photos in Settings, then try again.' };
+      return { ok: false, reason: 'denied', message: 'Photo access is off. Allow Event Card Scanner to save photos in Settings, then try again.' };
     }
     await Asset.create(writeQrPng(base64Png, name));
     return { ok: true };

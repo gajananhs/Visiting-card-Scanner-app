@@ -13,6 +13,7 @@ import { confirm } from '@/stores/dialogStore';
 import { getSettings } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 import { supabase } from '@/services/supabase/client';
+import { toast } from '@/stores/toastStore';
 
 import { SyncEngine, pendingCount } from './engine';
 import { createSupabaseFiles, createSupabaseRemote } from './supabaseRemote';
@@ -68,7 +69,10 @@ function ensureDeviceOwnership(userId: string): Promise<boolean> {
       destructive: true,
     });
     if (!remove) {
-      await useAuthStore.getState().signOut();
+      await useAuthStore
+        .getState()
+        .signOut()
+        .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Couldn't sign out."));
       return false;
     }
     const files = await removeForeignData(userId);

@@ -31,7 +31,7 @@ async function readErrorBody(error: FunctionsHttpError): Promise<{ status: numbe
 
 /** AI provider backed by the `ai-assistant` Supabase Edge Function. */
 export class SupabaseEdgeAiProvider implements AiProvider {
-  readonly name = 'Tessera AI (server)';
+  readonly name = 'Event Card Scanner AI (server)';
 
   constructor(private readonly client: SupabaseClient) {}
 

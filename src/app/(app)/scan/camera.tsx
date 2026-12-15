@@ -207,7 +207,7 @@ export default function CameraScreen() {
             Allow camera to scan cards
           </Text>
           <Text variant="body" align="center" style={styles.muted}>
-            Tessera reads business cards on your phone. Photos never leave your device unless you turn on cloud
+            Event Card Scanner reads business cards on your phone. Photos never leave your device unless you turn on cloud
             backup.
           </Text>
         </View>
@@ -299,7 +299,7 @@ export default function CameraScreen() {
       {mode === 'qr' ? (
         <View pointerEvents="none" style={[styles.guide, { top: preview.height / 2 + preview.width * 0.36 + 20 }]}>
           <Text variant="footnote" align="center" style={styles.muted}>
-            Point at a Tessera, vCard or contact QR code
+            Point at a digital card, vCard or contact QR code
           </Text>
         </View>
       ) : null}

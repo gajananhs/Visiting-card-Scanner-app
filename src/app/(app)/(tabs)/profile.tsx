@@ -6,7 +6,6 @@ import {
   BellRing,
   CalendarDays,
   Cloud,
-  CloudOff,
   FileSpreadsheet,
   FolderOpen,
   Info,
@@ -36,13 +35,13 @@ import { wipeLocalData } from '@/features/account';
 import { requestSync } from '@/features/sync/syncService';
 import { useDisplayName } from '@/hooks/useDisplayName';
 import { relativeTime } from '@/lib/dates';
-import { isSupabaseConfigured } from '@/services/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { actionSheet, confirm } from '@/stores/dialogStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSyncStore } from '@/stores/syncStore';
 import { toast } from '@/stores/toastStore';
 import { useTheme } from '@/theme';
+import { APP_NAME } from '@/lib/brand';
 
 const SUPPORT_EMAIL = process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '';
 
@@ -50,7 +49,6 @@ export default function ProfileScreen() {
   const theme = useTheme();
   const name = useDisplayName();
   const user = useAuthStore((s) => s.user);
-  const status = useAuthStore((s) => s.status);
   const signOut = useAuthStore((s) => s.signOut);
   const sync = useSyncStore();
 
@@ -72,8 +70,12 @@ export default function ProfileScreen() {
       ],
     });
     if (choice === 'keep') {
-      await signOut();
-      toast.info('Signed out');
+      try {
+        await signOut();
+        toast.info('Signed out');
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Couldn't sign out.");
+      }
       return;
     }
     if (choice !== 'remove') return;
@@ -91,7 +93,13 @@ export default function ProfileScreen() {
       });
       if (!ok) return;
     }
-    await signOut();
+    try {
+      await signOut();
+    } catch (e) {
+      // Still signed in: keep the data rather than leave a signed-in phone with nothing on it.
+      toast.error(e instanceof Error ? e.message : "Couldn't sign out.");
+      return;
+    }
     await wipeLocalData();
     useSettingsStore.getState().reset();
     toast.info('Signed out and removed data from this phone');
@@ -118,28 +126,18 @@ export default function ProfileScreen() {
               {name || 'Add your name'}
             </Text>
             <Text variant="footnote" color="textSecondary" numberOfLines={1}>
-              {user?.email ?? 'Local mode · data stays on this phone'}
+              {user?.email ?? ''}
             </Text>
           </View>
           <Button label="Edit" variant="secondary" size="sm" onPress={() => router.push('/settings/account')} />
         </View>
-        {status === 'signedIn' ? (
-          <View style={[styles.syncRow, { backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radii.md }]}>
-            <Cloud size={16} color={sync.state === 'error' ? theme.colors.danger : theme.colors.accent} />
-            <Text variant="footnote" style={styles.flex} numberOfLines={2}>
-              {syncSubtitle}
-            </Text>
-            <Button label="Details" variant="ghost" size="sm" onPress={() => router.push('/settings/sync')} />
-          </View>
-        ) : isSupabaseConfigured ? (
-          <View style={[styles.syncRow, { backgroundColor: theme.colors.accentSoft, borderRadius: theme.radii.md }]}>
-            <CloudOff size={16} color={theme.colors.accent} />
-            <Text variant="footnote" style={styles.flex}>
-              Sign in to back up contacts and share your card by link.
-            </Text>
-            <Button label="Sign in" variant="accent" size="sm" onPress={() => router.push('/auth/sign-in')} />
-          </View>
-        ) : null}
+        <View style={[styles.syncRow, { backgroundColor: theme.colors.surfaceMuted, borderRadius: theme.radii.md }]}>
+          <Cloud size={16} color={sync.state === 'error' ? theme.colors.danger : theme.colors.accent} />
+          <Text variant="footnote" style={styles.flex} numberOfLines={2}>
+            {syncSubtitle}
+          </Text>
+          <Button label="Details" variant="ghost" size="sm" onPress={() => router.push('/settings/sync')} />
+        </View>
       </Card>
 
       <GroupLabel title="Your network" style={styles.group} />
@@ -159,7 +157,7 @@ export default function ProfileScreen() {
         <ListRow icon={Palette} title="Appearance" chevron onPress={() => router.push('/settings/appearance')} />
         <ListRow icon={Bell} title="Notifications" chevron onPress={() => router.push('/settings/notifications')} />
         <ListRow icon={ShieldCheck} title="Privacy & data" chevron onPress={() => router.push('/settings/privacy')} />
-        <ListRow icon={Cloud} title="Sync" value={status === 'signedIn' ? undefined : 'Off'} chevron onPress={() => router.push('/settings/sync')} />
+        <ListRow icon={Cloud} title="Sync" chevron onPress={() => router.push('/settings/sync')} />
         <ListRow icon={Sparkles} title="Assistant" subtitle="Optional AI features" chevron onPress={() => router.push('/assistant')} />
       </ListGroup>
 
@@ -172,21 +170,19 @@ export default function ProfileScreen() {
             chevron
             onPress={() =>
               void Linking.openURL(
-                `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Tessera support')}&body=${encodeURIComponent(
+                `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} support`)}&body=${encodeURIComponent(
                   `\n\nApp version ${Constants.expoConfig?.version ?? ''}`,
                 )}`,
               )
             }
           />
         ) : null}
-        <ListRow icon={Info} title="About Tessera" value={Constants.expoConfig?.version} chevron onPress={() => router.push('/settings/about')} />
+        <ListRow icon={Info} title="About this app" value={Constants.expoConfig?.version} chevron onPress={() => router.push('/settings/about')} />
       </ListGroup>
 
-      {status === 'signedIn' ? (
-        <ListGroup style={styles.group}>
-          <ListRow icon={LogOut} title="Sign out" destructive onPress={() => void onSignOut()} />
-        </ListGroup>
-      ) : null}
+      <ListGroup style={styles.group}>
+        <ListRow icon={LogOut} title="Sign out" subtitle={user?.email ?? undefined} destructive onPress={() => void onSignOut()} />
+      </ListGroup>
     </Screen>
   );
 }

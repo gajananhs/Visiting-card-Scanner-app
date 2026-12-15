@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import { clerkSignOut, isClerkConfigured } from '@/services/clerk';
+import { clerkSignOut, clerkSignOutQuietly, isClerkConfigured } from '@/services/clerk';
 import { supabase } from '@/services/supabase/client';
 
 export type AuthStatus = 'initializing' | 'signedOut' | 'signedIn';
@@ -23,7 +23,10 @@ interface AuthState {
    */
   setSession: (status: AuthStatus, user: AuthUser | null) => void;
   updateDisplayName: (name: string) => Promise<void>;
+  /** Ends the session; throws (and stays signed in) if Clerk could not end it, e.g. offline. */
   signOut: () => Promise<void>;
+  /** After the account was deleted on the server: clears local state even if Clerk is unreachable. */
+  signOutDeletedAccount: () => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -43,6 +46,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signOut: async () => {
     await clerkSignOut();
+    set({ user: null, status: 'signedOut' });
+  },
+
+  signOutDeletedAccount: async () => {
+    await clerkSignOutQuietly();
     set({ user: null, status: 'signedOut' });
   },
 }));

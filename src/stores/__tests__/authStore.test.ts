@@ -6,6 +6,7 @@ const mockUpsert = jest.fn();
 jest.mock('@/services/clerk', () => ({
   isClerkConfigured: true,
   clerkSignOut: () => mockClerkSignOut(),
+  clerkSignOutQuietly: jest.fn(),
 }));
 jest.mock('@/services/supabase/client', () => ({
   supabase: { from: (table: string) => ({ upsert: (row: unknown) => mockUpsert(table, row) }) },
@@ -35,6 +36,13 @@ describe('signOut', () => {
     await useAuthStore.getState().signOut();
     expect(mockClerkSignOut).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState()).toMatchObject({ status: 'signedOut', user: null });
+  });
+
+  it('stays signed in and reports the problem when Clerk could not end the session', async () => {
+    useAuthStore.getState().setSession('signedIn', user);
+    mockClerkSignOut.mockRejectedValueOnce(new Error("Couldn't sign out. Check your internet connection and try again."));
+    await expect(useAuthStore.getState().signOut()).rejects.toThrow(/Couldn't sign out/);
+    expect(useAuthStore.getState()).toMatchObject({ status: 'signedIn', user });
   });
 });
 

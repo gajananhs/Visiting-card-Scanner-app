@@ -41,7 +41,7 @@ export function EventQrScanner({ visible, onClose, onScanned }: { visible: boole
               Camera access needed
             </Text>
             <Text variant="callout" style={[styles.white, styles.dim]} align="center">
-              Tessera reads the event QR code on your device. Nothing is opened until you choose to.
+              Event Card Scanner reads the event QR code on your device. Nothing is opened until you choose to.
             </Text>
             <Button label={permission?.canAskAgain === false ? 'Camera access is off in Settings' : 'Allow camera'} onPress={() => void requestPermission()} disabled={permission?.canAskAgain === false} />
           </View>

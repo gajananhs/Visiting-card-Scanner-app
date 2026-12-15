@@ -108,7 +108,7 @@ export default function MessageComposerScreen() {
       // We cannot know whether the person pressed send there, so ask.
       const sent = await confirm({
         title: 'Did you send it?',
-        message: `Tessera opened ${app} with your message. Only record it if you actually sent it.`,
+        message: `Event Card Scanner opened ${app} with your message. Only record it if you actually sent it.`,
         confirmLabel: 'Yes, I sent it',
         cancelLabel: 'Not sent',
       });

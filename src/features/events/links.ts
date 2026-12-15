@@ -21,7 +21,7 @@ export function linkHost(url: string): string {
 export async function confirmOpenLink(raw: string): Promise<boolean> {
   const url = normalizeUrl(raw);
   if (!url) {
-    toast.error('That is not a web link Tessera can open.');
+    toast.error('That is not a web link Event Card Scanner can open.');
     return false;
   }
   const ok = await confirm({

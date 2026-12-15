@@ -13,7 +13,7 @@ export function StartupError({ error }: { error: Error }) {
       <View style={styles.center}>
         <EmptyState
           icon={DatabaseZap}
-          title="Tessera couldn't open its local storage"
+          title="Event Card Scanner couldn't open its local storage"
           message={`Please restart the app. If this keeps happening, free up some storage space and try again.\n\n${error.message}`}
         />
       </View>

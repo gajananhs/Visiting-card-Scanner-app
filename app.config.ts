@@ -8,13 +8,14 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * `docs/BUILD.md`.
  */
 
-const APP_NAME = process.env.APP_NAME ?? 'Tessera';
+/** Display name: Android launcher label, iOS home-screen name, EAS build metadata. */
+const APP_NAME = process.env.APP_NAME ?? 'Event Card Scanner by Canares';
 const BUNDLE_ID = process.env.APP_BUNDLE_ID ?? 'app.tessera.cards';
 const SCHEME = process.env.APP_SCHEME ?? 'tessera';
 
 /** One microphone string for every plugin that touches NSMicrophoneUsageDescription (they overwrite each other). */
-const MICROPHONE_USAGE = 'Tessera records voice notes that you attach to contacts.';
-const CAMERA_USAGE = 'Tessera uses the camera to scan business cards and QR codes.';
+const MICROPHONE_USAGE = 'Event Card Scanner records voice notes that you attach to contacts.';
+const CAMERA_USAGE = 'Event Card Scanner uses the camera to scan business cards and QR codes.';
 
 /** Host that serves the public digital-card page, e.g. `cards.example.com`. */
 function cardHost(): string | null {
@@ -48,9 +49,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       infoPlist: {
         NSCameraUsageDescription: CAMERA_USAGE,
         NSPhotoLibraryUsageDescription:
-          'Tessera lets you pick photos of business cards, your profile photo and company logo.',
+          'Event Card Scanner lets you pick photos of business cards, your profile photo and company logo.',
         NSContactsUsageDescription:
-          'Tessera can save scanned contacts to your phone and import contacts you choose.',
+          'Event Card Scanner can save scanned contacts to your phone and import contacts you choose.',
         NSMicrophoneUsageDescription: MICROPHONE_USAGE,
         ITSAppUsesNonExemptEncryption: false,
       },
@@ -124,7 +125,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'expo-image-picker',
         {
           photosPermission:
-            'Tessera lets you pick photos of business cards, your profile photo and company logo.',
+            'Event Card Scanner lets you pick photos of business cards, your profile photo and company logo.',
           cameraPermission: CAMERA_USAGE,
           // Must not be `false`: that blocks RECORD_AUDIO, which voice notes need on Android.
           microphonePermission: MICROPHONE_USAGE,
@@ -135,8 +136,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'expo-media-library',
         {
           photosPermission:
-            'Tessera lets you pick photos of business cards, your profile photo and company logo.',
-          savePhotosPermission: 'Tessera saves QR code images you choose to your photo library.',
+            'Event Card Scanner lets you pick photos of business cards, your profile photo and company logo.',
+          savePhotosPermission: 'Event Card Scanner saves QR code images you choose to your photo library.',
           isAccessMediaLocationEnabled: false,
           granularPermissions: ['photo'],
         },
@@ -145,7 +146,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'expo-contacts',
         {
           contactsPermission:
-            'Tessera can save scanned contacts to your phone and import contacts you choose.',
+            'Event Card Scanner can save scanned contacts to your phone and import contacts you choose.',
         },
       ],
       [

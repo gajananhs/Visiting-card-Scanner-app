@@ -223,7 +223,7 @@ export default function ImportScreen() {
         <EmptyState
           icon={Smartphone}
           title="Contacts access is off"
-          message="Tessera needs permission to read your address book to import contacts. Nothing is uploaded — contacts are copied into Tessera on this device."
+          message="Event Card Scanner needs permission to read your address book to import contacts. Nothing is uploaded — contacts are copied into Event Card Scanner on this device."
           actionLabel="Open settings"
           onAction={() => void Linking.openSettings()}
           secondaryLabel="Not now"

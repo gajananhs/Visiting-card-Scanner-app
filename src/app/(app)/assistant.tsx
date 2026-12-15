@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import {
   Copy,
   FileText,
@@ -230,7 +230,7 @@ function Setup({ status }: { status: Exclude<AiStatus, { state: 'ready' }> }) {
         <ListGroup>
           <ToggleRow
             title="Enable the assistant"
-            subtitle="Allow selected contact details to be processed by the AI model through your Tessera server"
+            subtitle="Allow selected contact details to be processed by the AI model through your account's server"
             value={aiEnabled}
             onValueChange={(v) => set('aiEnabled', v)}
           />
@@ -246,9 +246,8 @@ function Setup({ status }: { status: Exclude<AiStatus, { state: 'ready' }> }) {
           Sign in required
         </Text>
         <Text variant="footnote" color="textSecondary">
-          {status.message} The assistant runs on your Tessera cloud account so the AI provider key stays on the server.
+          {status.message} The assistant runs on your cloud account so the AI provider key stays on the server.
         </Text>
-        <Button label="Sign in" onPress={() => router.push('/auth/sign-in')} style={styles.setupButton} />
       </Card>
     );
   }
@@ -273,7 +272,7 @@ function ServerSetupSteps({ includeProject }: { includeProject?: boolean }) {
       : []),
     'Deploy the edge function: supabase functions deploy ai-assistant',
     'Store the model key as a server secret: supabase secrets set ANTHROPIC_API_KEY=…',
-    'Sign in to Tessera and turn the assistant on here.',
+    'Sign in and turn the assistant on here.',
   ];
   return (
     <View style={styles.steps}>

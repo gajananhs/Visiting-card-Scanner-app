@@ -1,15 +1,10 @@
-import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 
 import { TabBar } from '@/components/navigation/TabBar';
-import { useSettingsStore } from '@/stores/settingsStore';
 import { useTheme } from '@/theme';
 
 export default function TabsLayout() {
   const theme = useTheme();
-  const hasOnboarded = useSettingsStore((s) => s.hasOnboarded);
-  if (!hasOnboarded) return <Redirect href="/onboarding" />;
-
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}

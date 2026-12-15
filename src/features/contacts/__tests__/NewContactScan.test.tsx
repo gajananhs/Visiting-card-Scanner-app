@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
-import NewContactScreen from '@/app/contact/new';
+import NewContactScreen from '@/app/(app)/contact/new';
 import { startScanSession } from '@/features/scanner/session';
 import { confirm } from '@/stores/dialogStore';
 

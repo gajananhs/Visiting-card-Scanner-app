@@ -107,7 +107,7 @@ export default function RemindersScreen() {
             </Text>
             <Text variant="footnote" color="textSecondary">
               {remindersEnabled
-                ? 'Follow-ups are saved, but you will not be alerted. Allow notifications for Tessera in Settings.'
+                ? 'Follow-ups are saved, but you will not be alerted. Allow notifications for Event Card Scanner in Settings.'
                 : 'Turn on reminder alerts in Settings → Notifications to be notified when follow-ups are due.'}
             </Text>
             <Button
@@ -133,7 +133,7 @@ export default function RemindersScreen() {
           title={tab === 'pending' ? 'No follow-ups due' : 'Nothing completed yet'}
           message={
             tab === 'pending'
-              ? 'Set a reminder when you scan a card or from any contact, and Tessera will nudge you at the right time.'
+              ? 'Set a reminder when you scan a card or from any contact, and Event Card Scanner will nudge you at the right time.'
               : 'Completed follow-ups appear here.'
           }
           actionLabel={tab === 'pending' ? 'New follow-up' : undefined}

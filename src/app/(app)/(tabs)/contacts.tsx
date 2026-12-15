@@ -185,7 +185,7 @@ export default function ContactsScreen() {
           <EmptyState
             icon={Users}
             title="Your network starts here"
-            message="Scan a business card and Tessera reads it on your phone — no internet needed. Or add someone by hand."
+            message="Scan a business card and Event Card Scanner reads it on your phone — no internet needed. Or add someone by hand."
             actionLabel="Scan a card"
             onAction={() => router.push('/scan/camera')}
             secondaryLabel="Add manually"

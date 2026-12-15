@@ -26,7 +26,7 @@ Copy `.env.example` to `.env.local` for local builds, or define the variables pe
 | `APP_NAME`, `APP_BUNDLE_ID`, `APP_SCHEME` | optional | defaults: `Tessera`, `app.tessera.cards`, `tessera` |
 | `EAS_PROJECT_ID` | for EAS / push | written to `extra.eas.projectId` |
 
-Without the Supabase variables the app runs in local mode. Without `EXPO_PUBLIC_CARD_BASE_URL`, digital cards share an offline vCard QR instead of a link QR.
+Google sign-in (Clerk) is required; without the Clerk and Supabase variables the app stays on the sign-in screen. Without `EXPO_PUBLIC_CARD_BASE_URL`, digital cards share an offline vCard QR instead of a link QR.
 
 ## Local development builds
 

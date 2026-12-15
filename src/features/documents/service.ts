@@ -86,7 +86,7 @@ export function isOnDevice(doc: DocumentItem): boolean {
 export async function ensureLocalCopy(doc: DocumentItem): Promise<string> {
   if (doc.localUri && fileExists(doc.localUri)) return doc.localUri;
   if (!doc.storagePath) {
-    throw new Error('This file has not been uploaded from the device that added it yet. Open Tessera there and sync.');
+    throw new Error('This file has not been uploaded from the device that added it yet. Open Event Card Scanner there and sync.');
   }
   if (!supabase || !getCurrentUserId()) throw new Error('Sign in to download this document.');
   const ext = /\.([A-Za-z0-9]{1,8})$/.exec(doc.fileName)?.[1]?.toLowerCase() ?? 'bin';
@@ -127,7 +127,7 @@ export async function shareDocument(doc: DocumentItem, forContact?: { id: string
   if (!forContact) return 'shared';
   const sent = await confirm({
     title: `Did you send it to ${forContact.name}?`,
-    message: 'Tessera cannot see what happens in the other app. Only record it if you sent it.',
+    message: 'Event Card Scanner cannot see what happens in the other app. Only record it if you sent it.',
     confirmLabel: 'Yes, I sent it',
     cancelLabel: 'Not sent',
   });

@@ -178,7 +178,7 @@ export default function CardAnalyticsScreen() {
       <View style={styles.note}>
         <ShieldCheck size={16} color={theme.colors.textTertiary} />
         <Text variant="caption" color="textTertiary" style={styles.flex}>
-          A view is counted once per visitor per day. Your own visits and link previews are not counted. Tessera never records who
+          A view is counted once per visitor per day. Your own visits and link previews are not counted. Event Card Scanner never records who
           viewed your card, their device or location. Days are in UTC.
         </Text>
       </View>

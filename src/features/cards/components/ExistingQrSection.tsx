@@ -287,7 +287,7 @@ export function ExistingQrSection() {
                 </View>
                 <ListGroup>
                   {viewsFor(detail.data) !== null ? (
-                    <ListRow icon={Eye} title="Card views" value={String(viewsFor(detail.data))} subtitle="Your Tessera card behind this link" />
+                    <ListRow icon={Eye} title="Card views" value={String(viewsFor(detail.data))} subtitle="Your digital card behind this link" />
                   ) : null}
                   {isOpenableUrl(detail.data) ? (
                     <ListRow icon={Share2} title="Share link" subtitle="WhatsApp, email, messages…" chevron onPress={() => void shareItem(detail.data)} />

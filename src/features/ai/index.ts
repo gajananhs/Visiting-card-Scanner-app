@@ -18,7 +18,7 @@ function computeStatus(aiEnabled: boolean, signedIn: boolean): AiStatus {
       message: 'This build has no Supabase project configured. The assistant runs through a Supabase Edge Function.',
     };
   }
-  if (!signedIn) return { state: 'signed_out', message: 'Sign in to your Tessera account to use the assistant.' };
+  if (!signedIn) return { state: 'signed_out', message: 'Sign in to your account to use the assistant.' };
   if (!aiEnabled) return { state: 'disabled', message: 'The assistant is turned off. Enable it to send selected contact details for processing.' };
   return { state: 'ready' };
 }

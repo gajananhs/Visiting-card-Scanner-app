@@ -76,7 +76,7 @@ export default function HomeScreen() {
             {greetingFor()}
           </Text>
           <Text variant="title1" numberOfLines={1}>
-            {firstName ? `Hi, ${firstName}` : 'Welcome to Tessera'}
+            {firstName ? `Hi, ${firstName}` : 'Welcome'}
           </Text>
         </View>
         <SyncBadge />
@@ -207,7 +207,7 @@ export default function HomeScreen() {
             compact
             icon={ScanLine}
             title="Your network starts here"
-            message="Scan your first business card — Tessera reads it on your phone and keeps it organised, even offline."
+            message="Scan your first business card — Event Card Scanner reads it on your phone and keeps it organised, even offline."
             actionLabel="Scan a card"
             onAction={scan}
             secondaryLabel="Add manually"

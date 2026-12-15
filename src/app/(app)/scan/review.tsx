@@ -179,7 +179,7 @@ export default function ReviewScreen() {
     if (uncertain.length) {
       const ok = await confirm({
         title: 'Double-check before saving',
-        message: `Tessera wasn't sure about the ${uncertain.map((f) => FIELD_NAMES[f]).join(', ')}. Save these details anyway?`,
+        message: `Event Card Scanner wasn't sure about the ${uncertain.map((f) => FIELD_NAMES[f]).join(', ')}. Save these details anyway?`,
         confirmLabel: 'Save anyway',
         cancelLabel: 'Review',
       });

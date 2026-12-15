@@ -37,7 +37,7 @@ export const isClerkConfigured = clerkInstance !== null;
 // A development instance in a release build would sign testers into the wrong
 // user pool; make that visible in device logs instead of failing silently.
 if (!__DEV__ && clerkInstance?.instance === 'development') {
-  console.warn('Tessera: this release build uses a Clerk development key (pk_test_). Use the production pk_live_ key.');
+  console.warn('Event Card Scanner: this release build uses a Clerk development key (pk_test_). Use the production pk_live_ key.');
 }
 
 /**
@@ -55,12 +55,32 @@ export async function getSessionToken(): Promise<string | null> {
   }
 }
 
-/** Ends the Clerk session on this device. Never throws: local sign-out must always succeed. */
+/**
+ * Ends the Clerk session: revokes it on Clerk's server and clears it from this
+ * phone's secure store. Throws a readable error when that is not possible
+ * (usually no connection), so the app never reports "signed out" while a
+ * session that could be restored is still cached.
+ */
 export async function clerkSignOut(): Promise<void> {
+  if (!isClerkConfigured) return;
+  const clerk = getClerkInstance({ publishableKey: clerkPublishableKey });
+  try {
+    await clerk.signOut();
+  } catch {
+    throw new Error("Couldn't sign out. Check your internet connection and try again.");
+  }
+  if (clerk.session) throw new Error("Couldn't sign out. Check your internet connection and try again.");
+}
+
+/**
+ * Best-effort sign-out for an account that no longer exists (after account
+ * deletion the server has already revoked every session). Never throws.
+ */
+export async function clerkSignOutQuietly(): Promise<void> {
   if (!isClerkConfigured) return;
   try {
     await getClerkInstance({ publishableKey: clerkPublishableKey }).signOut();
   } catch {
-    // Offline or the session was already revoked: the token cache is cleared by Clerk either way.
+    // The session was revoked with the account; Clerk reports signed out on the next load.
   }
 }

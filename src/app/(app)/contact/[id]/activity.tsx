@@ -108,7 +108,7 @@ export default function LogActivityScreen() {
         ) : null}
 
         <Text variant="caption" color="textTertiary">
-          This only records what you did. Tessera does not send calls, emails or messages for you.
+          This only records what you did. Event Card Scanner does not send calls, emails or messages for you.
         </Text>
       </View>
     </Screen>

@@ -36,7 +36,7 @@ export async function deleteAccount(): Promise<void> {
   if (!supabase) throw new Error('Cloud sync is not configured for this build.');
   const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
   if (error) throw new Error("Your account couldn't be deleted right now. Check your connection and try again.");
-  await useAuthStore.getState().signOut();
+  await useAuthStore.getState().signOutDeletedAccount();
   await wipeLocalData();
   useSettingsStore.getState().reset();
 }

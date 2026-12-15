@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import NewCardScreen from '@/app/cards/new';
+import NewCardScreen from '@/app/(app)/cards/new';
 import { TEMPLATES } from '@/features/cards/model';
 import { createCardFromForm } from '@/features/cards/service';
 

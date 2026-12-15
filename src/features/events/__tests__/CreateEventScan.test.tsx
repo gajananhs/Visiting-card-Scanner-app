@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 
-import EditEventScreen from '@/app/events/edit';
+import EditEventScreen from '@/app/(app)/events/edit';
 import { eventsRepo } from '@/db';
 import { scanEventPoster } from '@/features/events/posterScan';
 import { actionSheet, confirm } from '@/stores/dialogStore';
