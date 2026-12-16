@@ -111,3 +111,23 @@ export type InvitationPreview =
       };
     }
   | { status: 'invalid' | 'expired' | 'revoked' | 'used_up' | 'removed' };
+
+/** `get_public_event_invitation`: what someone without an account may see. */
+export type PublicInvitationPreview =
+  | {
+      status: 'valid';
+      expiresAt: string;
+      singleUse: boolean;
+      inviterName: string;
+      event: {
+        name: string;
+        location: string;
+        city: string;
+        startsOn: string | null;
+        endsOn: string | null;
+        startTime: string;
+        endTime: string;
+        organizer: string;
+      };
+    }
+  | { status: 'invalid' | 'expired' | 'revoked' | 'used_up' };

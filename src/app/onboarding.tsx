@@ -15,6 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Text } from '@/components/ui';
 import { useGoogleSignIn } from '@/features/auth/useGoogleSignIn';
+import { PendingInviteBanner } from '@/features/events/shared/PendingInviteBanner';
+import { usePendingInviteStore } from '@/features/events/shared/deferred';
 import { APP_NAME } from '@/lib/brand';
 import { isClerkConfigured } from '@/services/clerk';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -69,8 +71,10 @@ const FEATURES = [
  */
 export default function Onboarding() {
   const hasOnboarded = useSettingsStore((s) => s.hasOnboarded);
+  // Someone arriving with an invitation goes straight to sign-in.
+  const invited = usePendingInviteStore((s) => s.pending !== null);
   const [step, setStep] = useState<'slides' | 'auth'>(hasOnboarded ? 'auth' : 'slides');
-  if (step === 'auth') return <SignInStep />;
+  if (step === 'auth' || invited) return <SignInStep />;
   return <Slides onDone={() => setStep('auth')} />;
 }
 
@@ -165,6 +169,7 @@ function SignInStep() {
           <Text variant="body" color="textSecondary">
             Sign in with your Google account to continue. New here? Your account is created automatically.
           </Text>
+          <PendingInviteBanner />
           <View style={styles.features}>
             {FEATURES.map((f) => (
               <View key={f} style={styles.feature}>

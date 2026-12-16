@@ -245,3 +245,28 @@ code { background: var(--surface); border: 1px solid var(--border); border-radiu
 .card--minimalist.is-center .mm-bottom { flex-direction: column; align-items: center; text-align: center; }
 .card--minimalist.is-center .mm-contact { align-items: center; text-align: center; max-width: 100%; }
 .card--minimalist.is-center .c-logo { display: none; }
+
+/* ------------------------------------------------------ event invitation */
+.brand-by { font-weight: 500; color: var(--muted); }
+.invite .skeleton { margin-top: 36px; }
+.inv-eyebrow { margin: 36px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 1.4px; color: var(--brand); }
+.inv-title { font-size: 30px; line-height: 1.15; letter-spacing: -0.7px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.inv-message { color: var(--muted); font-size: 16px; line-height: 1.55; margin: 0; }
+.inv-details { margin: 20px 0 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 16px; }
+.inv-detail { display: flex; gap: 12px; padding: 12px 0; }
+.inv-detail + .inv-detail { border-top: 1px solid var(--border); }
+.inv-detail dt { width: 92px; flex: none; color: var(--faint); font-size: 14px; }
+.inv-detail dd { margin: 0; font-size: 15px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.btn-download { width: 100%; font-size: 17px; min-height: 56px; }
+.inv-status { margin: 0; color: var(--brand); font-size: 14px; line-height: 1.5; min-height: 0; }
+.inv-status:empty { display: none; }
+.inv-steps { margin: 22px 0 0; padding-left: 22px; line-height: 1.7; font-size: 15px; }
+.inv-consent { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 14px 0 0; }
+.inv-note { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0; }
+.inv-fallback { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+.inv-fallback h2 { font-size: 17px; margin: 0; }
+.inv-code-row { display: flex; gap: 8px; align-items: center; }
+.inv-code { flex: 1; min-width: 0; font-size: 12px; line-height: 1.4; padding: 8px 10px; word-break: break-all; user-select: all; }
+.btn-small { min-height: 40px; padding: 0 14px; font-size: 14px; flex: none; }
+.inv-resume { display: block; margin-top: 24px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); font-weight: 600; text-decoration: none; }
+.offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }

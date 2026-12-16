@@ -80,7 +80,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             {
               action: 'VIEW',
               autoVerify: true,
-              data: [{ scheme: 'https', host, pathPrefix: '/c/' }],
+              // Card pages and event invitations open in the app when it is installed
+              // (verified by the site's /.well-known/assetlinks.json).
+              data: [
+                { scheme: 'https', host, pathPrefix: '/c/' },
+                { scheme: 'https', host, pathPrefix: '/invite/' },
+              ],
               category: ['BROWSABLE', 'DEFAULT'],
             },
           ]

@@ -62,6 +62,21 @@ mode: `client/` (assets, `.well-known/assetlinks.json`, `+not-found.html`) and `
 security headers and the `noindex` rule for `/c/*`). It refuses any key whose role is not
 `anon`. `npm run test:web-card` tests it.
 
+## Event invitations (`/invite/<token>`)
+
+`invite.html` + `assets/invite.js` show an event invitation to people who don't have the
+app yet. The page reads a minimal preview through the token-gated
+`get_public_event_invitation` RPC (anon key) and offers the download. Build options:
+
+- `TESSERA_ANDROID_PLAY_URL`: the Google Play listing (`https://play.google.com/store/apps/details?id=app.tessera.cards`).
+  The page adds `referrer=invite=<token>` so the installed app recovers the invitation.
+- `TESSERA_ANDROID_APK_URL`: while the app is not on Google Play, the download URL of an
+  **approved production** APK (never a development build). The Download button also copies
+  the invitation link so the app can find it on first launch.
+
+Neither set: the page explains that the download isn't available yet. Invitation pages are
+`noindex`, `no-store` and `no-referrer`. `npm run test:web-invite` runs a browser test of the page.
+
 ## Views
 
 Each page load sends a random, per-browser token (`localStorage`) with the slug. The

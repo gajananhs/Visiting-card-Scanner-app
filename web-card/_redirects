@@ -1,2 +1,4 @@
 # Netlify / Cloudflare Pages: serve the card page for every /c/<slug> URL.
 /c/*  /card.html  200
+# Event invitations: /invite/<token> serves the invitation page.
+/invite/*  /invite.html  200

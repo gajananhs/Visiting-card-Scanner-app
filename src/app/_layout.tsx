@@ -19,6 +19,7 @@ import { StartupError } from '@/components/StartupError';
 import { initDatabase } from '@/db';
 import { ClerkAuthBridge } from '@/features/auth/ClerkAuthBridge';
 import { gateFor, type GateState } from '@/features/auth/gate';
+import { useDeferredInviteCapture } from '@/features/events/shared/useDeferredInviteCapture';
 import { configureNotifications } from '@/features/reminders/notifications';
 import { listenForReminderResponses, reconcileReminderNotifications } from '@/features/reminders/service';
 import { startSyncService } from '@/features/sync/syncService';
@@ -72,6 +73,7 @@ export default function RootLayout() {
 
   const ready = (fontsLoaded || Boolean(fontError)) && settingsReady && (dbReady || Boolean(dbError));
   const gate = useGate(ready);
+  useDeferredInviteCapture(ready && dbReady);
 
   // The splash stays up while Clerk restores a saved session, so a signed-in
   // person never sees the sign-in screen flash by.

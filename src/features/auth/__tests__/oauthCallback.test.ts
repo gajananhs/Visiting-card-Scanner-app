@@ -1,6 +1,11 @@
 import { isClerkOAuthCallback, redirectSystemPathForAuth } from '../oauthCallback';
 import { redirectSystemPath } from '@/app/+native-intent';
 
+// +native-intent records invitation links in AsyncStorage.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 const CALLBACK = 'clerk://app.tessera.cards.hosted-callback?rotating_token_nonce=abc123';
 
 it('recognises only the Clerk callback link', () => {

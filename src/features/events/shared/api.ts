@@ -11,6 +11,7 @@ import type {
   EventInvitation,
   EventMember,
   InvitationPreview,
+  PublicInvitationPreview,
   SharedContact,
   SharedEventSummary,
 } from './types';
@@ -160,7 +161,22 @@ export async function previewInvitation(token: string): Promise<InvitationPrevie
   return (data ?? { status: 'invalid' }) as InvitationPreview;
 }
 
-/** Joins the event. Only ever called from an explicit "Accept" tap. */
+/**
+ * Token-gated public preview (name, dates, venue, inviter), the same the web
+ * invitation page shows. Works before sign-in; never joins.
+ */
+export async function publicInvitationPreview(token: string): Promise<PublicInvitationPreview> {
+  if (!isInviteToken(token)) return { status: 'invalid' };
+  const { data, error } = await client().rpc('get_public_event_invitation', { p_token: token });
+  if (error) fail(error);
+  return (data ?? { status: 'invalid' }) as PublicInvitationPreview;
+}
+
+/**
+ * Joins the event. Called from an explicit "Accept" tap, or after sign-in for
+ * an invitation the person started on the web invitation page (which says that
+ * installing and signing in joins them). The server re-checks everything.
+ */
 export async function acceptInvitation(token: string): Promise<string> {
   if (!isInviteToken(token)) throw new SharedEventError('This invitation is not valid.');
   const { data, error } = await client().rpc('accept_event_invitation', { p_token: token, p_display_name: displayNameNow() });

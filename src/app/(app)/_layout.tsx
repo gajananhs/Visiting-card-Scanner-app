@@ -1,6 +1,7 @@
 import { Redirect, Stack } from 'expo-router';
 
 import { AccountDataGate } from '@/features/auth/AccountDataGate';
+import { PendingInviteHandler } from '@/features/events/shared/PendingInviteHandler';
 import { useAuthStore } from '@/stores/authStore';
 import { useTheme } from '@/theme';
 
@@ -48,6 +49,7 @@ export default function AppLayout() {
         <Stack.Screen name="cards/[id]/share" options={modal} />
         <Stack.Screen name="tags" options={modal} />
       </Stack>
+      <PendingInviteHandler />
     </AccountDataGate>
   );
 }

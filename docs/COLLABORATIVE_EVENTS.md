@@ -15,6 +15,49 @@ An event owner invites other Event Card Scanner users with a QR code. Members sc
 
 A private contact can also be shared later: open the contact, then ••• → **Share with an event team**. It is never shared unless the user does this.
 
+## Inviting people who don't have the app (deferred invitations)
+
+The QR code holds `https://<card site>/invite/<token>`. Production uses `https://gajanan12-tessera.expo.app`, the EAS Hosting site that already serves card pages, with Android App Links verified for it. A Canares subdomain such as `events.canares.com` can replace it later: point DNS at the host, set `EXPO_PUBLIC_CARD_BASE_URL`, serve `assetlinks.json` there and rebuild the app. That has **not** been configured.
+
+| Who scans | What happens |
+|---|---|
+| Has the app (new build) | Android App Links open the link in the app. The link is held through sign-in if needed, then the **Join** screen shows the event with Accept / Decline. Scanning never joins anyone. |
+| Has the app (in-app scanner) | Same Join screen. Older `tessera://events/join?token=` codes still work. |
+| No app | The web invitation page (`web-card/invite.html`) shows the event name, dates, place, organizer and inviter, and a **Download App** button. It states that downloading and signing in with Google joins the event. |
+
+**Recovering the invitation after install.** The app tries these in order:
+
+1. **Google Play Install Referrer.**
+   - The page's Play button adds `referrer=invite=<token>` to the listing URL.
+   - On the first launch after a fresh install, the app reads it once with `expo-application`'s `getInstallReferrerAsync()`.
+   - This is the reliable path, but it only applies to installs from Google Play.
+2. **Clipboard, for direct APK downloads while the app is not on Play.**
+   - The Download button copies the invitation link, and the page says so.
+   - On the first launch after a fresh install (nobody signed in, intro never seen), the app reads the clipboard **once**. It accepts only a link of the form `https://<our card site>/invite/<64 hex>`.
+   - Android 12+ shows its "pasted from clipboard" notice when this happens.
+   - Existing users who update the app never have their clipboard read.
+3. **Fallbacks.**
+   - The page remembers the invitation in that browser. The home page `/` links back to it.
+   - The page offers **Open invitation in the app**, an Android `intent://` link carrying `?via=web`.
+   - It shows the code for Events → Join event.
+
+Paid deferred-link services and IP/device fingerprinting were not used. Fingerprinting is unreliable on mobile networks and would identify people without their knowledge.
+
+**After Google sign-in** (`PendingInviteHandler`):
+
+- An invitation recovered from Play, the clipboard or the web page's button calls `accept_event_invitation`, then opens the event dashboard. The web page asked for that consent.
+- A plain link opens the Join screen instead.
+- Expired, revoked, used or "removed" invitations open the Join screen, which explains why. Nothing is joined.
+- Offline: the invitation is kept and retried when the connection returns.
+- The pending invitation is stored on the phone (AsyncStorage, at most 31 days), survives restarts, is handled once and then deleted. Install-time recovery runs once per install, so leaving an event later never re-joins it.
+
+**Server.** `20261217000000_public_invitation_preview.sql` adds `get_public_event_invitation(token)`, which the page calls with the anon key.
+
+- It returns status only for unusable invitations.
+- For valid invitations it returns the name, dates, venue, city, organizer, inviter and expiry.
+- It never returns the event id, description, address, members or contacts. It never joins.
+- Joining still requires a signed-in Clerk user and every check in `accept_event_invitation`.
+
 ## Data model (migration `20261216000000_shared_events.sql`)
 
 These tables are new. The existing `networking_events` (the event itself, owned by `user_id`) and `contacts` tables are reused unchanged.

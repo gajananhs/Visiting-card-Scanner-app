@@ -1,14 +1,14 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
-import { Copy, QrCode, Share2, ShieldCheck } from 'lucide-react-native';
+import { Copy, Mail, MessageCircle, QrCode, Share2, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
-import { Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, Card, Chip, Screen, ScreenHeader, Text } from '@/components/ui';
 import { eventsRepo } from '@/db';
 import { QRCode } from '@/features/cards/components/QRCode';
 import { createInvitation } from '@/features/events/shared/api';
-import { inviteLink, inviteShareMessage } from '@/features/events/shared/invite';
+import { cardSiteBase, inviteLink, inviteShareMessage } from '@/features/events/shared/invite';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { formatDateTime } from '@/lib/dates';
 import { haptics } from '@/lib/haptics';
@@ -53,14 +53,36 @@ export default function InviteMembersScreen() {
   };
 
   const link = invite ? inviteLink(invite.token) : '';
+  const message = invite ? inviteShareMessage(event?.name ?? 'an event', invite.token, invite.expiresAt) : '';
   const qrSize = Math.min(280, width - 96);
+  const webInvites = cardSiteBase() !== null;
+
+  const shareWhatsApp = async () => {
+    const text = encodeURIComponent(message);
+    try {
+      await Linking.openURL(`whatsapp://send?text=${text}`);
+    } catch {
+      await Linking.openURL(`https://wa.me/?text=${text}`).catch(() => toast.error("Couldn't open WhatsApp."));
+    }
+  };
+  const shareEmail = async () => {
+    const subject = encodeURIComponent(`Invitation: ${event?.name ?? 'event'} on Event Card Scanner`);
+    await Linking.openURL(`mailto:?subject=${subject}&body=${encodeURIComponent(message)}`).catch(() =>
+      toast.error('No email app found.'),
+    );
+  };
 
   return (
     <Screen header={<ScreenHeader variant="inline" back="close" title="Invite members" />}>
       <View style={styles.body}>
         <Text variant="subhead" color="textSecondary">
-          People who already use Event Card Scanner can scan this code (Events → Join event) to see{' '}
-          {event?.name ? `“${event.name}”` : 'the event'} and choose whether to join. Nobody is added until they accept.
+          {webInvites
+            ? 'Anyone can scan this code with their phone camera. People who already have Event Card Scanner see '
+            : 'People who already use Event Card Scanner can scan this code (Events → Join event) to see '}
+          {event?.name ? `“${event.name}”` : 'the event'}
+          {webInvites
+            ? ' in the app and choose whether to join. People without the app see an invitation page with a Download button; after installing and signing in with Google they are added automatically.'
+            : ' and choose whether to join. Nobody is added until they accept.'}
         </Text>
 
         {invite ? (
@@ -75,14 +97,25 @@ export default function InviteMembersScreen() {
             </Card>
             <View style={styles.row}>
               <Button
-                label="Share link"
-                icon={Share2}
+                label="WhatsApp"
+                icon={MessageCircle}
                 variant="accent"
                 style={styles.flex}
-                onPress={() => void Share.share({ message: inviteShareMessage(event?.name ?? 'an event', invite.token, invite.expiresAt) })}
+                onPress={() => void shareWhatsApp()}
+                testID="invite-whatsapp"
+              />
+              <Button label="Email" icon={Mail} variant="secondary" style={styles.flex} onPress={() => void shareEmail()} />
+            </View>
+            <View style={styles.row}>
+              <Button
+                label="More…"
+                icon={Share2}
+                variant="secondary"
+                style={styles.flex}
+                onPress={() => void Share.share({ message })}
               />
               <Button
-                label="Copy"
+                label="Copy link"
                 icon={Copy}
                 variant="secondary"
                 style={styles.flex}
@@ -95,7 +128,7 @@ export default function InviteMembersScreen() {
             <Card style={[styles.note, { backgroundColor: theme.colors.surfaceMuted }]}>
               <ShieldCheck size={16} color={theme.colors.accent} />
               <Text variant="footnote" color="textSecondary" style={styles.flex}>
-                Anyone with this code can ask to join until it expires. You can revoke it under Invitations, and remove
+                {singleUse ? 'The first person to accept this invitation uses it up.' : 'Anyone with this link can join until it expires.'} You can revoke it under Invitations, and remove
                 members at any time. This code is shown only now — create a new one if you need it again.
               </Text>
             </Card>

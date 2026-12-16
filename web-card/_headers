@@ -11,3 +11,7 @@
 
 /c/*
   X-Robots-Tag: noindex, nofollow, noarchive
+
+/invite/*
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: no-store

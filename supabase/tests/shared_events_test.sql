@@ -298,6 +298,60 @@ set role anon;
 select pg_temp.must_fail($$select * from public.event_shared_contacts$$, 'anon reads shared cards');
 select pg_temp.must_fail($$select public.my_shared_events()$$, 'anon lists events');
 select pg_temp.must_fail($$select public.get_event_invitation('x')$$, 'anon previews invitation');
+select pg_temp.must_fail($$select public.accept_event_invitation((select token from t_tokens where name = 'main'), 'x')$$,
+                         'anon accepts invitation');
+select pg_temp.must_fail($$select * from public.create_event_invitation('e0000000-0000-0000-0000-00000000000a', 24, 'x')$$,
+                         'anon creates invitation');
+reset role;
+
+-- ---- Public web invitation page (people without the app): token-gated, minimal preview
+set role authenticated;
+select pg_temp.as_user('user_2SEAAAAAAAAAAAAAAAAAAAAAAAA');
+insert into t_tokens select 'pub_revoked', token, invitation_id
+  from public.create_event_invitation('e0000000-0000-0000-0000-00000000000a', 24, 'Asha (owner)');
+select public.revoke_event_invitation((select invitation_id from t_tokens where name = 'pub_revoked'));
+reset role;
+grant select on t_tokens to anon;
+set role anon;
+do $$
+declare
+  p jsonb := public.get_public_event_invitation((select token from t_tokens where name = 'main'));
+begin
+  assert p ->> 'status' = 'valid', 'public preview valid: ' || p::text;
+  assert p -> 'event' ->> 'name' = 'Expo 2027', 'public preview shows event name';
+  assert p -> 'event' ->> 'city' = 'Bengaluru', 'public preview shows city';
+  assert left(p -> 'event' ->> 'startsOn', 10) = '2027-01-20', 'public preview shows date';
+  assert p ->> 'inviterName' = 'Asha (owner)', 'public preview shows organizer';
+  assert (p -> 'event') ? 'id' = false and p ? 'eventId' = false, 'public preview hides the event id';
+  assert (p -> 'event') ? 'description' = false and (p -> 'event') ? 'address' = false, 'public preview hides description/address';
+  assert p ? 'memberCount' = false, 'public preview hides members';
+  assert public.get_public_event_invitation((select token from t_tokens where name = 'pub_revoked')) = '{"status":"revoked"}'::jsonb,
+    'public: revoked reveals only status';
+  assert public.get_public_event_invitation((select token from t_tokens where name = 'second')) = '{"status":"expired"}'::jsonb,
+    'public: expired reveals only status';
+  assert public.get_public_event_invitation((select token from t_tokens where name = 'again')) = '{"status":"used_up"}'::jsonb,
+    'public: used single-use invitation reveals only status';
+  assert public.get_public_event_invitation((select token from t_tokens where name = 'c2')) = '{"status":"invalid"}'::jsonb,
+    'public: deleted event is invalid';
+  assert public.get_public_event_invitation(repeat('0', 64)) = '{"status":"invalid"}'::jsonb, 'public: unknown token';
+  assert public.get_public_event_invitation(upper((select token from t_tokens where name = 'main'))) = '{"status":"invalid"}'::jsonb,
+    'public: token is matched exactly';
+  assert public.get_public_event_invitation(null) = '{"status":"invalid"}'::jsonb, 'public: null token';
+  assert public.get_public_event_invitation('x'' or 1=1 --') = '{"status":"invalid"}'::jsonb, 'public: injection text';
+end $$;
+-- The preview never joins anyone and leaves the use count alone.
+reset role;
+do $$ begin
+  assert (select use_count from public.event_invitations where id = (select invitation_id from t_tokens where name = 'main')) = 1,
+    'public preview does not consume the invitation';
+end $$;
+-- Signed-in users can call it too (the app does not need to, but it must not leak more).
+set role authenticated;
+select pg_temp.as_user('user_2SECCCCCCCCCCCCCCCCCCCCCCCC');
+do $$ begin
+  assert public.get_public_event_invitation((select token from t_tokens where name = 'main')) ->> 'status' = 'valid', 'authenticated public preview';
+  assert public.is_event_member('e0000000-0000-0000-0000-00000000000a') = false, 'C still not a member after preview';
+end $$;
 reset role;
 
 select 'ALL SHARED EVENT CHECKS PASSED' as result;
