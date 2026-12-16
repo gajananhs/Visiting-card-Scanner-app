@@ -31,6 +31,12 @@ export interface TableConfig {
   files: FileColumn[];
   /** Column used to build storage paths (`<uid>/<parent>/<id>.<ext>`). */
   parentColumn?: string;
+  /**
+   * Pull only this user's own rows. For tables whose RLS also lets other people
+   * read rows (cards shared with an event are readable by every member): those
+   * are fetched live by the event screens, never stored as this user's data.
+   */
+  ownRowsOnly?: boolean;
 }
 
 export const TABLE_CONFIG: Record<SyncedTable, TableConfig> = {
@@ -115,6 +121,25 @@ export const TABLE_CONFIG: Record<SyncedTable, TableConfig> = {
     parentColumn: 'id',
   },
   document_links: { name: 'document_links', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
+  event_shared_contacts: {
+    name: 'event_shared_contacts',
+    jsonColumns: ['phones', 'emails', 'websites'],
+    boolColumns: [],
+    localOnly: ['card_image_local_uri'],
+    files: [
+      { local: 'card_image_local_uri', remote: 'card_image_path', bucket: 'card-images', store: 'path', contentType: 'image/jpeg', ext: 'jpg' },
+    ],
+    parentColumn: 'id',
+    ownRowsOnly: true,
+  },
+  event_contact_notes: {
+    name: 'event_contact_notes',
+    jsonColumns: [],
+    boolColumns: [],
+    localOnly: [],
+    files: [],
+    ownRowsOnly: true,
+  },
 };
 
 /** File extension for an upload: from the row's file name when the column says so. */

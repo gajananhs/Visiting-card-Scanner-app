@@ -48,6 +48,8 @@ export async function removeForeignData(userId: string, db: Database = getDataba
       await db.runAsync(`DELETE FROM ${table} WHERE ${OTHER_ACCOUNT_ROW_SQL}`, [userId]);
     }
     await db.runAsync(`DELETE FROM app_meta WHERE key LIKE 'pull_cursor:%' AND key NOT LIKE ?`, [`pull_cursor:${userId}:%`]);
+    // Cached list of another account's shared/joined events.
+    await db.runAsync(`DELETE FROM app_meta WHERE key LIKE 'shared_events:%' AND key <> ?`, [`shared_events:${userId}`]);
   });
   emitChange(...SYNCED_TABLES, 'sync_queue');
   return files;

@@ -120,13 +120,20 @@ export class SyncEngine {
           [table, nowIso, this.batchSize],
         );
         if (!items.length) break;
-        const done = await this.pushBatch(TABLE_CONFIG[table], items, report);
-        if (!done) break; // batch failed; retry later with backoff
+        let done = await this.pushBatch(TABLE_CONFIG[table], items, report, items.length > 1);
+        if (!done && items.length > 1) {
+          // One rejected row (for example a card shared with an event the user
+          // was removed from) must not hold back the others: retry one by one.
+          for (const item of items) await this.pushBatch(TABLE_CONFIG[table], [item], report, false);
+          done = false;
+        }
+        if (!done) break; // something failed; retry later with backoff
       }
     }
   }
 
-  private async pushBatch(cfg: TableConfig, items: QueueItem[], report: SyncReport): Promise<boolean> {
+  /** With `quiet`, a failure is left for the caller to retry row by row (no backoff, not counted). */
+  private async pushBatch(cfg: TableConfig, items: QueueItem[], report: SyncReport, quiet = false): Promise<boolean> {
     const ids = items.map((i) => i.row_id);
     const locals = await this.selectByIds(cfg.name, ids);
     const localById = new Map(locals.map((r) => [r.id, r]));
@@ -166,6 +173,7 @@ export class SyncEngine {
       }
       return true;
     } catch (e) {
+      if (quiet) return false;
       const message = e instanceof Error ? e.message : String(e);
       for (const item of items) {
         const attempts = item.attempts + 1;
@@ -247,7 +255,7 @@ export class SyncEngine {
       // idempotent because equal rows are skipped in mergePulled.
       let since = cursor ? new Date(Date.parse(cursor) - PULL_OVERLAP_MS).toISOString() : null;
       for (;;) {
-        const rows = await this.remote.pullSince(table, since, PULL_PAGE);
+        const rows = await this.remote.pullSince(table, since, PULL_PAGE, cfg.ownRowsOnly ? this.userId : undefined);
         if (!rows.length) break;
         report.pulled += await this.mergePulled(cfg, rows, report);
         const last = rows[rows.length - 1].server_updated_at;

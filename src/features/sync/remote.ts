@@ -7,8 +7,11 @@ export interface RemoteAdapter {
   /** Full rows for the given ids that exist on the server. */
   fetchRows(table: SyncedTable, ids: string[]): Promise<RemoteRow[]>;
   upsert(table: SyncedTable, rows: RemoteRow[]): Promise<void>;
-  /** Rows changed after `since` (server clock), ascending by `server_updated_at`. */
-  pullSince(table: SyncedTable, since: string | null, limit: number): Promise<RemoteRow[]>;
+  /**
+   * Rows changed after `since` (server clock), ascending by `server_updated_at`.
+   * With `ownerId`, only rows whose `user_id` is that user.
+   */
+  pullSince(table: SyncedTable, since: string | null, limit: number, ownerId?: string): Promise<RemoteRow[]>;
 }
 
 export interface FileAdapter {

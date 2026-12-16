@@ -38,9 +38,11 @@ interface ScanState {
   eventId: string | null;
   /** True when the camera should go straight back for the next card after saving. */
   batch: boolean;
+  /** Collaborative event every saved card is also shared with (its members see it). */
+  sharedEvent: { id: string; name: string } | null;
   savedInSession: number;
 
-  start: (opts?: { eventId?: string | null; batch?: boolean }) => void;
+  start: (opts?: { eventId?: string | null; batch?: boolean; sharedEvent?: { id: string; name: string } | null }) => void;
   setPages: (pages: ScanPage[]) => void;
   addPage: (page: ScanPage) => void;
   replacePage: (id: string, page: Partial<ScanPage>) => void;
@@ -76,10 +78,17 @@ export const useScanStore = create<ScanState>()((set) => ({
   ...fresh(),
   eventId: null,
   batch: false,
+  sharedEvent: null,
   savedInSession: 0,
 
   start: (opts = {}) =>
-    set({ ...fresh(), eventId: opts.eventId ?? null, batch: opts.batch ?? false, savedInSession: 0 }),
+    set({
+      ...fresh(),
+      eventId: opts.eventId ?? null,
+      batch: opts.batch ?? false,
+      sharedEvent: opts.sharedEvent ?? null,
+      savedInSession: 0,
+    }),
   setPages: (pages) => set({ pages }),
   addPage: (page) =>
     set((s) => ({

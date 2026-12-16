@@ -30,6 +30,7 @@ import { TagPickerSheet } from '@/features/contacts/components/TagPickerSheet';
 import { useContact, useDuplicatesOf } from '@/features/contacts/hooks';
 import { useContactActions } from '@/features/contacts/useContactActions';
 import { ContactDocuments } from '@/features/documents/components/ContactDocuments';
+import { shareContactToEvent } from '@/features/events/shared/shareContact';
 import { LeadPanel, LeadStatusBadge } from '@/features/leads/components/LeadPanel';
 import { removeFollowUp } from '@/features/reminders/service';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
@@ -137,6 +138,7 @@ export default function ContactProfileScreen() {
         ...(actions.can.email ? [{ label: 'Email from a template', value: 'email-template' }] : []),
         { label: 'Log a call, meeting or message', value: 'log' },
         { label: 'Share as vCard', value: 'share', description: 'Send to WhatsApp, email or any app' },
+        { label: 'Share with an event team', value: 'event-share', description: 'Members of the event see this card' },
         { label: 'Save to phone contacts', value: 'phone' },
         { label: 'Add follow-up reminder', value: 'remind' },
         { label: 'Merge with another contact', value: 'merge' },
@@ -148,6 +150,7 @@ export default function ContactProfileScreen() {
     if (choice === 'email-template') router.push({ pathname: '/contact/[id]/message', params: { id, channel: 'email' } });
     if (choice === 'log') router.push({ pathname: '/contact/[id]/activity', params: { id } });
     if (choice === 'share') await actions.share();
+    if (choice === 'event-share') await shareContactToEvent(id);
     if (choice === 'phone') await actions.saveToPhone();
     if (choice === 'remind') addFollowUp();
     if (choice === 'merge') router.push({ pathname: '/contact/merge', params: { primary: id } });

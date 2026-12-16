@@ -35,6 +35,8 @@ export const SYNCED_TABLES = [
   'message_templates',
   'documents',
   'document_links',
+  'event_shared_contacts',
+  'event_contact_notes',
 ] as const;
 
 export type SyncedTable = (typeof SYNCED_TABLES)[number];

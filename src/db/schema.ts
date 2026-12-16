@@ -251,6 +251,44 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE networking_events ADD COLUMN poster_local_uri TEXT;
   ALTER TABLE networking_events ADD COLUMN poster_path TEXT;
   `,
+  /* v4 — collaborative events: cards this user shared with an event, and private notes on shared cards */
+  `
+  CREATE TABLE IF NOT EXISTS event_shared_contacts (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    event_id TEXT NOT NULL,
+    source_contact_id TEXT,
+    full_name TEXT NOT NULL DEFAULT '',
+    company TEXT NOT NULL DEFAULT '',
+    job_title TEXT NOT NULL DEFAULT '',
+    department TEXT NOT NULL DEFAULT '',
+    phones TEXT NOT NULL DEFAULT '[]',
+    emails TEXT NOT NULL DEFAULT '[]',
+    websites TEXT NOT NULL DEFAULT '[]',
+    street TEXT NOT NULL DEFAULT '',
+    city TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT '',
+    postal_code TEXT NOT NULL DEFAULT '',
+    country TEXT NOT NULL DEFAULT '',
+    lead_status TEXT NOT NULL DEFAULT 'new',
+    card_image_local_uri TEXT,
+    card_image_path TEXT,
+    scanned_at TEXT NOT NULL,
+    ${timestamps}
+  );
+  CREATE INDEX IF NOT EXISTS idx_shared_contacts_event ON event_shared_contacts(event_id, scanned_at);
+  CREATE INDEX IF NOT EXISTS idx_shared_contacts_source ON event_shared_contacts(source_contact_id);
+
+  CREATE TABLE IF NOT EXISTS event_contact_notes (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    event_id TEXT NOT NULL,
+    shared_contact_id TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    ${timestamps}
+  );
+  CREATE INDEX IF NOT EXISTS idx_event_contact_notes_contact ON event_contact_notes(shared_contact_id, created_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

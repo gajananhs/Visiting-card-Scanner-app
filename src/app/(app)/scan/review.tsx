@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { AlertTriangle, QrCode, Sparkles } from 'lucide-react-native';
+import { AlertTriangle, QrCode, Sparkles, Users } from 'lucide-react-native';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
@@ -12,7 +12,7 @@ import {
   Skeleton,
   Text,
 } from '@/components/ui';
-import { contactsRepo } from '@/db';
+import { contactsRepo, sharedContactsRepo } from '@/db';
 import { draftFromContact } from '@/features/contacts/draft';
 import { ContactDraftEditor } from '@/features/contacts/components/ContactDraftEditor';
 import { validateDraft, type ContactDraftErrors } from '@/features/contacts/validation';
@@ -61,6 +61,7 @@ export default function ReviewScreen() {
   const unassigned = useScanStore((s) => s.unassigned);
   const batch = useScanStore((s) => s.batch);
   const scanEventId = useScanStore((s) => s.eventId);
+  const sharedEvent = useScanStore((s) => s.sharedEvent);
   const defaultCountry = useSettingsStore((s) => s.defaultCountry);
 
   const [options, setOptions] = useState<SaveOptionsValue>(() => ({
@@ -205,12 +206,24 @@ export default function ReviewScreen() {
       });
       haptics.success();
       const name = displayName(mergeInto?.merged ?? withLead);
-      toast.success(res.merged ? `Updated ${name}` : `Saved ${name}`);
+      let shareFailed = false;
+      if (sharedEvent) {
+        // Saved privately first; the shared copy is queued and uploads when online.
+        try {
+          await sharedContactsRepo.shareContactWithEvent(sharedEvent.id, res.contactId);
+        } catch {
+          shareFailed = true;
+        }
+      }
+      if (shareFailed) toast.error(`Saved ${name}, but couldn't share it with ${sharedEvent?.name}. Share it from the contact.`);
+      else if (sharedEvent) toast.success(`Saved ${name} and shared with ${sharedEvent.name}`);
+      else toast.success(res.merged ? `Updated ${name}` : `Saved ${name}`);
       if (options.followUpInDays !== null && !res.reminderScheduled) {
         setTimeout(() => toast.info('Follow-up saved. Turn on notifications to get a reminder.'), 1200);
       }
       useScanStore.getState().markSaved();
       if (next) router.replace('/scan/camera');
+      else if (sharedEvent) router.replace({ pathname: '/events/shared/[id]', params: { id: sharedEvent.id, tab: 'contacts' } });
       else router.replace({ pathname: '/contact/[id]', params: { id: res.contactId } });
     } catch (e) {
       haptics.error();
@@ -266,6 +279,18 @@ export default function ReviewScreen() {
   return (
     <Screen header={header} footer={footer} keyboard scrollRef={scrollRef} edges={['top']}>
       <View style={styles.body}>
+        {sharedEvent ? (
+          <View
+            style={[styles.banner, { backgroundColor: theme.colors.infoSoft, borderRadius: theme.radii.md }]}
+            accessibilityRole="text"
+            testID="shared-event-banner"
+          >
+            <Users size={18} color={theme.colors.info} />
+            <Text variant="footnote" style={styles.flex}>
+              Saving also shares this card with everyone in {sharedEvent.name}. Your own notes stay private.
+            </Text>
+          </View>
+        ) : null}
         {fromQr ? (
           <View style={[styles.banner, { backgroundColor: theme.colors.accentSoft, borderRadius: theme.radii.md }]}>
             <QrCode size={18} color={theme.colors.accent} />

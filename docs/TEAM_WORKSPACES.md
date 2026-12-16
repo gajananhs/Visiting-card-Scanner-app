@@ -1,6 +1,6 @@
 # Team workspaces — design proposal (not implemented)
 
-Status: **deferred — Option C chosen for the beta (single-user).** Kept for a future release. Nothing in this document is built yet. Today every row in Supabase is visible only to the user who owns it (`user_id = auth.uid()` in every RLS policy).
+Status: **deferred — Option C chosen for the beta (single-user).** Kept for a future release. Per-event collaboration (members, QR invitations, shared cards) is now built separately — see [COLLABORATIVE_EVENTS.md](COLLABORATIVE_EVENTS.md); organisation-wide workspaces below are still not built. Today every row in Supabase is visible only to the user who owns it (`user_id = auth.uid()` in every RLS policy).
 
 ## Requirements from the brief
 

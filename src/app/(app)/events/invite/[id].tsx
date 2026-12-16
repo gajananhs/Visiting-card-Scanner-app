@@ -1,0 +1,155 @@
+import * as Clipboard from 'expo-clipboard';
+import { useLocalSearchParams } from 'expo-router';
+import { Copy, QrCode, Share2, ShieldCheck } from 'lucide-react-native';
+import { useState } from 'react';
+import { Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import { Button, Card, Chip, Screen, ScreenHeader, Text } from '@/components/ui';
+import { eventsRepo } from '@/db';
+import { QRCode } from '@/features/cards/components/QRCode';
+import { createInvitation } from '@/features/events/shared/api';
+import { inviteLink, inviteShareMessage } from '@/features/events/shared/invite';
+import { useLiveQuery } from '@/hooks/useLiveQuery';
+import { formatDateTime } from '@/lib/dates';
+import { haptics } from '@/lib/haptics';
+import { requestSync } from '@/features/sync/syncService';
+import { toast } from '@/stores/toastStore';
+import { useTheme } from '@/theme';
+
+const EXPIRY = [
+  { label: '1 day', hours: 24 },
+  { label: '7 days', hours: 168 },
+  { label: '30 days', hours: 720 },
+];
+
+/**
+ * Invite Members: the owner creates an invitation and shows its QR code or
+ * shares the link. The token is shown once; the server keeps only its hash.
+ */
+export default function InviteMembersScreen() {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { data: event } = useLiveQuery(() => eventsRepo.getEvent(id), [id], ['networking_events']);
+  const [hours, setHours] = useState(168);
+  const [singleUse, setSingleUse] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [invite, setInvite] = useState<{ token: string; expiresAt: string } | null>(null);
+
+  const create = async () => {
+    setCreating(true);
+    try {
+      // The event must be on the server before anyone can join it.
+      await requestSync().catch(() => undefined);
+      const res = await createInvitation(id, { expiresInHours: hours, maxUses: singleUse ? 1 : null });
+      haptics.success();
+      setInvite({ token: res.token, expiresAt: res.expiresAt });
+    } catch (e) {
+      haptics.error();
+      toast.error(e instanceof Error ? e.message : "Couldn't create the invitation.");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const link = invite ? inviteLink(invite.token) : '';
+  const qrSize = Math.min(280, width - 96);
+
+  return (
+    <Screen header={<ScreenHeader variant="inline" back="close" title="Invite members" />}>
+      <View style={styles.body}>
+        <Text variant="subhead" color="textSecondary">
+          People who already use Event Card Scanner can scan this code (Events → Join event) to see{' '}
+          {event?.name ? `“${event.name}”` : 'the event'} and choose whether to join. Nobody is added until they accept.
+        </Text>
+
+        {invite ? (
+          <>
+            <Card style={styles.qrCard}>
+              <View style={[styles.qrFrame, { borderRadius: theme.radii.lg }]}>
+                <QRCode value={link} size={qrSize} accessibilityLabel="Invitation QR code" />
+              </View>
+              <Text variant="footnote" color="textSecondary" align="center">
+                {singleUse ? 'Single use · ' : ''}Valid until {formatDateTime(invite.expiresAt)}
+              </Text>
+            </Card>
+            <View style={styles.row}>
+              <Button
+                label="Share link"
+                icon={Share2}
+                variant="accent"
+                style={styles.flex}
+                onPress={() => void Share.share({ message: inviteShareMessage(event?.name ?? 'an event', invite.token, invite.expiresAt) })}
+              />
+              <Button
+                label="Copy"
+                icon={Copy}
+                variant="secondary"
+                style={styles.flex}
+                onPress={async () => {
+                  await Clipboard.setStringAsync(link);
+                  toast.success('Invitation link copied');
+                }}
+              />
+            </View>
+            <Card style={[styles.note, { backgroundColor: theme.colors.surfaceMuted }]}>
+              <ShieldCheck size={16} color={theme.colors.accent} />
+              <Text variant="footnote" color="textSecondary" style={styles.flex}>
+                Anyone with this code can ask to join until it expires. You can revoke it under Invitations, and remove
+                members at any time. This code is shown only now — create a new one if you need it again.
+              </Text>
+            </Card>
+            <Button label="Create another invitation" variant="ghost" onPress={() => setInvite(null)} />
+          </>
+        ) : (
+          <>
+            <View>
+              <Text variant="footnote" weight="semibold" style={styles.label}>
+                Expires after
+              </Text>
+              <View style={styles.chips}>
+                {EXPIRY.map((e) => (
+                  <Chip key={e.hours} label={e.label} selected={hours === e.hours} onPress={() => setHours(e.hours)} />
+                ))}
+              </View>
+            </View>
+            <View>
+              <Text variant="footnote" weight="semibold" style={styles.label}>
+                Who can use it
+              </Text>
+              <View style={styles.chips}>
+                <Chip label="Anyone with the code" selected={!singleUse} onPress={() => setSingleUse(false)} />
+                <Chip label="One person" selected={singleUse} onPress={() => setSingleUse(true)} />
+              </View>
+            </View>
+            <Button
+              label="Generate invitation QR"
+              icon={QrCode}
+              variant="accent"
+              size="lg"
+              fullWidth
+              loading={creating}
+              onPress={() => void create()}
+              testID="generate-invite"
+            />
+            <Text variant="caption" color="textTertiary">
+              Needs an internet connection. Members can see the event details, the member list, and the cards shared with
+              this event — never your other contacts or your private notes.
+            </Text>
+          </>
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { gap: 16, paddingTop: 4 },
+  qrCard: { alignItems: 'center', gap: 12 },
+  qrFrame: { padding: 12, backgroundColor: '#FFFFFF' },
+  row: { flexDirection: 'row', gap: 10 },
+  flex: { flex: 1 },
+  note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  label: { marginBottom: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+});

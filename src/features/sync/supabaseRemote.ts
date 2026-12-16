@@ -24,8 +24,9 @@ export function createSupabaseRemote(client: SupabaseClient): RemoteAdapter {
         if (error) throw new SyncError(`${table}: ${error.message}`, error.code !== '42501');
       }
     },
-    async pullSince(table: SyncedTable, since: string | null, limit: number) {
+    async pullSince(table: SyncedTable, since: string | null, limit: number, ownerId?: string) {
       let query = client.from(table).select('*').order('server_updated_at', { ascending: true }).limit(limit);
+      if (ownerId) query = query.eq('user_id', ownerId);
       if (since) query = query.gt('server_updated_at', since);
       const { data, error } = await query;
       if (error) throw new SyncError(`${table}: ${error.message}`);

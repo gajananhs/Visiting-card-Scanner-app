@@ -51,6 +51,8 @@ const ROUTES = {
   '(app)/cards/[id]/share': stub('CARD SHARE'),
   '(app)/settings/privacy': stub('PRIVACY SETTINGS'),
   '(app)/c/[slug]': stub('PUBLIC CARD IN APP'),
+  '(app)/events/join': stub('JOIN EVENT'),
+  '(app)/events/shared/[id]': stub('SHARED EVENT'),
 };
 
 beforeEach(() => {
@@ -65,7 +67,14 @@ describe('mandatory Google sign-in', () => {
     expect(screen.queryByText('HOME')).toBeNull();
   });
 
-  it.each(['/contact/abc', '/cards/abc/share', '/settings/privacy', '/c/SomeSlug12345'])(
+  it.each([
+    '/contact/abc',
+    '/cards/abc/share',
+    '/settings/privacy',
+    '/c/SomeSlug12345',
+    `/events/join?token=${'ab'.repeat(32)}`,
+    '/events/shared/e0000000-0000-0000-0000-00000000000a',
+  ])(
     'a deep link to %s cannot bypass sign-in',
     async (url) => {
       await renderRouter(ROUTES, { initialUrl: url });

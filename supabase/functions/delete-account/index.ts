@@ -23,6 +23,13 @@ const PAGE = 1000;
 
 /** Tables owned through `user_id`; `profiles` is keyed by the user id itself. */
 const OWNED_TABLES = [
+  // Collaborative events: the user's private notes, the cards they shared with
+  // other people's events, their memberships and their activity entries. Their
+  // own events (and everything in them) go with networking_events (FK cascade).
+  'event_contact_notes',
+  'event_shared_contacts',
+  'event_activity',
+  'event_members',
   'document_links',
   'documents',
   'message_templates',

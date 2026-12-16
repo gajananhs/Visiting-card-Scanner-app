@@ -17,6 +17,7 @@ import {
   ScanLine,
   UserPlus,
   Users,
+  UsersRound,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
@@ -46,6 +47,7 @@ import { EXPORT_FORMAT_LABELS, type ExportFormat } from '@/features/data/exportM
 import { exportContacts } from '@/features/data/exportService';
 import { countByLead, filterByLead, formatEventDates, formatEventTimes, type LeadFilter } from '@/features/events/format';
 import { confirmOpenLink, linkHost } from '@/features/events/links';
+import { useSharedEvents } from '@/features/events/shared/hooks';
 import { LeadStatusBadge, pickLeadStatus } from '@/features/leads/components/LeadPanel';
 import { LEAD_STATUS_LABELS, countByStatus } from '@/features/leads/status';
 import { ContactPickerSheet } from '@/features/reminders/components/ContactPickerSheet';
@@ -84,6 +86,7 @@ export default function EventDetailScreen() {
   const [exporting, setExporting] = useState(false);
 
   const { data: event, loading } = useLiveQuery(() => eventsRepo.getEvent(id), [id], ['networking_events']);
+  const team = useSharedEvents().events.find((e) => e.eventId === id) ?? null;
   const { data: contacts } = useLiveQuery(
     () => contactsRepo.listContacts({ eventId: id, sort: 'recent' }),
     [id],
@@ -124,7 +127,8 @@ export default function EventDetailScreen() {
 
   const startScanning = () => {
     setSetting('activeEventId', id);
-    useScanStore.getState().start({ eventId: id, batch: true });
+    // Once the event is shared with a team, scans here are shared with it too.
+    useScanStore.getState().start({ eventId: id, batch: true, sharedEvent: team ? { id, name: team.name } : null });
     router.push('/scan/camera');
   };
 
@@ -372,6 +376,37 @@ export default function EventDetailScreen() {
               </Card>
             ) : null}
           </View>
+
+          <Card style={styles.team}>
+            <View style={styles.teamHead}>
+              <UsersRound size={18} color={theme.colors.info} />
+              <Text variant="subhead" weight="semibold" style={styles.flex}>
+                {team ? 'Team' : 'Collaborate with your team'}
+              </Text>
+            </View>
+            {team ? (
+              <ListRow
+                title={`${pluralize(team.memberCount, 'member')} · ${pluralize(team.contactCount, 'shared contact')}`}
+                subtitle="Shared contacts, members, activity and invitations"
+                chevron
+                onPress={() => router.push({ pathname: '/events/shared/[id]', params: { id } })}
+                style={styles.teamRow}
+              />
+            ) : (
+              <Text variant="footnote" color="textSecondary">
+                Invite colleagues who use Event Card Scanner. Everyone can scan cards for this event and see them instantly.
+                Your other contacts and notes stay private.
+              </Text>
+            )}
+            <Button
+              label="Invite Members"
+              icon={UserPlus}
+              variant="secondary"
+              fullWidth
+              onPress={() => router.push({ pathname: '/events/invite/[id]', params: { id } })}
+              testID="invite-members"
+            />
+          </Card>
 
           <Card padded={false} style={active ? { borderColor: theme.colors.accent } : undefined}>
             <ToggleRow
@@ -621,6 +656,10 @@ function StatTile({
 }
 
 const styles = StyleSheet.create({
+  team: { gap: 10 },
+  teamHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  teamRow: { paddingHorizontal: 0 },
+  flex: { flex: 1 },
   root: { gap: 18, paddingTop: 4 },
   hero: { gap: 6 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
