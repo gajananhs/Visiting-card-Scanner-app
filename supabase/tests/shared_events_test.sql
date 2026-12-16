@@ -215,6 +215,12 @@ end $$;
 select pg_temp.must_fail($$select public.accept_event_invitation((select token from t_tokens where name = 'second'), 'C')$$, 'expired invitation');
 
 -- ---- 9/10. A removes B; B loses access at once
+-- Timeline: the invitations so far were made two hours ago. (The whole file
+-- may run as one transaction, e.g. against production with a final rollback,
+-- where now() never advances, so time is moved explicitly.)
+reset role;
+update public.event_invitations set created_at = created_at - interval '2 hours';
+set role authenticated;
 select pg_temp.as_user('user_2SEAAAAAAAAAAAAAAAAAAAAAAAA');
 select public.remove_event_member('e0000000-0000-0000-0000-00000000000a', 'user_2SEBBBBBBBBBBBBBBBBBBBBBBBB');
 do $$ begin
@@ -243,6 +249,10 @@ select pg_temp.must_fail($$select public.accept_event_invitation((select token f
                          'removed member reuses old invitation');
 
 -- ...but a new invitation from the owner lets them back in (same membership row).
+-- Timeline: the removal happened an hour ago; the new invitation is made now, after it.
+reset role;
+update public.event_members set removed_at = removed_at - interval '1 hour' where status = 'removed';
+set role authenticated;
 select pg_temp.as_user('user_2SEAAAAAAAAAAAAAAAAAAAAAAAA');
 do $$ begin
   assert (select full_name from public.event_shared_contacts) = 'Priya Sharma', 'removed member could not edit';
