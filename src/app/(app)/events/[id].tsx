@@ -49,6 +49,8 @@ import { countByLead, filterByLead, formatEventDates, formatEventTimes, type Lea
 import { confirmOpenLink, linkHost } from '@/features/events/links';
 import { useSharedEvents } from '@/features/events/shared/hooks';
 import { LeadStatusBadge, pickLeadStatus } from '@/features/leads/components/LeadPanel';
+import { FollowUpBadge } from '@/features/followups/components/FollowUpBadge';
+import { followUpStatusMeta } from '@/features/followups/status';
 import { LEAD_STATUS_LABELS, countByStatus } from '@/features/leads/status';
 import { ContactPickerSheet } from '@/features/reminders/components/ContactPickerSheet';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
@@ -90,7 +92,7 @@ export default function EventDetailScreen() {
   const { data: contacts } = useLiveQuery(
     () => contactsRepo.listContacts({ eventId: id, sort: 'recent' }),
     [id],
-    ['contacts', 'event_contacts', 'contact_tags', 'contact_card_images'],
+    ['contacts', 'event_contacts', 'contact_tags', 'contact_card_images', 'contact_follow_ups'],
   );
 
   const { data: followUps } = useLiveQuery(
@@ -105,6 +107,9 @@ export default function EventDetailScreen() {
 
   const all = contacts ?? [];
   const counts = countByLead(all);
+  // Private follow-up history of the user's own contacts at this event.
+  const followedUp = all.filter((c) => c.followUpStatus).length;
+  const wonCount = all.filter((c) => c.followUpStatus === 'lead' || c.followUpStatus === 'customer').length;
   const statusCounts = countByStatus(all);
   const visible = filterByLead(all, filter).filter((c) => !statusFilter || c.leadStatus === statusFilter);
   const chosen = visible.filter((c) => selected.has(c.id));
@@ -165,6 +170,7 @@ export default function EventDetailScreen() {
       title: displayName(c),
       options: [
         { label: 'Open contact', value: 'open' },
+        { label: 'Record follow-up', value: 'followup', description: c.followUpStatus ? followUpStatusMeta(c.followUpStatus).label : 'Pending' },
         { label: 'Add note', value: 'note', description: 'Linked to this event' },
         { label: 'Record voice note', value: 'voice' },
         { label: 'Set status', value: 'status', description: LEAD_STATUS_LABELS[c.leadStatus] },
@@ -173,6 +179,7 @@ export default function EventDetailScreen() {
       ],
     });
     if (choice === 'open') router.push({ pathname: '/contact/[id]', params: { id: c.id } });
+    if (choice === 'followup') router.push({ pathname: '/follow-up/new', params: { contactId: c.id } });
     if (choice === 'note') router.push({ pathname: '/contact/[id]/note', params: { id: c.id, eventId: id } });
     if (choice === 'voice') router.push({ pathname: '/contact/[id]/note', params: { id: c.id, eventId: id, kind: 'voice' } });
     if (choice === 'status') await pickLeadStatus(c.id, c.leadStatus);
@@ -452,6 +459,13 @@ export default function EventDetailScreen() {
                   {statusCounts.proposal_sent} proposals out
                 </Text>
               ) : null}
+              {all.length ? (
+                <Text variant="footnote" color="textSecondary" style={styles.followUpLine}>
+                  {followedUp} of {all.length} followed up
+                  {wonCount ? ` · ${wonCount} converted` : ''}
+                  {team ? ' · team progress is in the team dashboard' : ''}
+                </Text>
+              ) : null}
             </Card>
           </View>
 
@@ -537,15 +551,18 @@ export default function EventDetailScreen() {
                       accessibilityHint={selecting ? (isChosen ? 'Selected' : 'Not selected') : 'Long press for more options'}
                       trailing={
                         selecting ? undefined : (
-                          <ScalePressable
-                            onPress={() => void pickLeadStatus(c.id, c.leadStatus)}
-                            haptic="selection"
-                            hitSlop={8}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Status: ${LEAD_STATUS_LABELS[c.leadStatus]}. Change`}
-                          >
-                            <LeadStatusBadge status={c.leadStatus} />
-                          </ScalePressable>
+                          <View style={styles.rowBadges}>
+                            <ScalePressable
+                              onPress={() => void pickLeadStatus(c.id, c.leadStatus)}
+                              haptic="selection"
+                              hitSlop={8}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Status: ${LEAD_STATUS_LABELS[c.leadStatus]}. Change`}
+                            >
+                              <LeadStatusBadge status={c.leadStatus} />
+                            </ScalePressable>
+                            <FollowUpBadge status={c.followUpStatus} nextFollowUpAt={c.followUpNextAt} hidePending />
+                          </View>
                         )
                       }
                     />
@@ -669,6 +686,8 @@ const styles = StyleSheet.create({
   poster: { width: 40, height: 54 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { width: '31.5%', flexGrow: 1, alignItems: 'center', paddingVertical: 12, gap: 2, borderWidth: StyleSheet.hairlineWidth },
+  followUpLine: { flexBasis: '100%' },
+  rowBadges: { alignItems: 'flex-end', gap: 4 },
   followUps: { marginTop: 10, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   notes: { gap: 4, marginTop: 8 },
   headActions: { flexDirection: 'row', alignItems: 'center' },

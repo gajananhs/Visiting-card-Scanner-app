@@ -1,13 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
 import { Copy, Mail, MessageCircle, QrCode, Share2, ShieldCheck } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Button, Card, Chip, Screen, ScreenHeader, Text } from '@/components/ui';
 import { eventsRepo } from '@/db';
 import { QRCode } from '@/features/cards/components/QRCode';
-import { createInvitation } from '@/features/events/shared/api';
+import { cachedSharedEvents, createOrReuseInvitation } from '@/features/events/shared/api';
 import { cardSiteBase, inviteLink, inviteShareMessage } from '@/features/events/shared/invite';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { formatDateTime } from '@/lib/dates';
@@ -23,8 +23,10 @@ const EXPIRY = [
 ];
 
 /**
- * Invite Members: the owner creates an invitation and shows its QR code or
- * shares the link. The token is shown once; the server keeps only its hash.
+ * Invite Members: any member (the owner included) creates an invitation and
+ * shows its QR code or shares the link. Invited people still have to accept.
+ * The server keeps only the token's hash; the phone reuses the member's open
+ * invitation instead of creating duplicates.
  */
 export default function InviteMembersScreen() {
   const theme = useTheme();
@@ -34,16 +36,24 @@ export default function InviteMembersScreen() {
   const [hours, setHours] = useState(168);
   const [singleUse, setSingleUse] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [invite, setInvite] = useState<{ token: string; expiresAt: string } | null>(null);
+  const [forceNew, setForceNew] = useState(false);
+  const [invite, setInvite] = useState<{ token: string; expiresAt: string; reused: boolean } | null>(null);
+  const [sharedName, setSharedName] = useState('');
+  useEffect(() => {
+    // Members don't have the event in their own list: take the name from the joined events.
+    void cachedSharedEvents().then((list) => setSharedName(list.find((e) => e.eventId === id)?.name ?? ''));
+  }, [id]);
+  const eventName = event?.name || sharedName;
 
   const create = async () => {
     setCreating(true);
     try {
       // The event must be on the server before anyone can join it.
       await requestSync().catch(() => undefined);
-      const res = await createInvitation(id, { expiresInHours: hours, maxUses: singleUse ? 1 : null });
+      const res = await createOrReuseInvitation(id, { expiresInHours: hours, maxUses: singleUse ? 1 : null, forceNew });
       haptics.success();
-      setInvite({ token: res.token, expiresAt: res.expiresAt });
+      setInvite({ token: res.token, expiresAt: res.expiresAt, reused: res.reused });
+      if (res.reused) toast.show('Showing your open invitation for this event');
     } catch (e) {
       haptics.error();
       toast.error(e instanceof Error ? e.message : "Couldn't create the invitation.");
@@ -53,7 +63,7 @@ export default function InviteMembersScreen() {
   };
 
   const link = invite ? inviteLink(invite.token) : '';
-  const message = invite ? inviteShareMessage(event?.name ?? 'an event', invite.token, invite.expiresAt) : '';
+  const message = invite ? inviteShareMessage(eventName || 'an event', invite.token, invite.expiresAt) : '';
   const qrSize = Math.min(280, width - 96);
   const webInvites = cardSiteBase() !== null;
 
@@ -66,7 +76,7 @@ export default function InviteMembersScreen() {
     }
   };
   const shareEmail = async () => {
-    const subject = encodeURIComponent(`Invitation: ${event?.name ?? 'event'} on Event Card Scanner`);
+    const subject = encodeURIComponent(`Invitation: ${eventName || 'event'} on Event Card Scanner`);
     await Linking.openURL(`mailto:?subject=${subject}&body=${encodeURIComponent(message)}`).catch(() =>
       toast.error('No email app found.'),
     );
@@ -79,7 +89,7 @@ export default function InviteMembersScreen() {
           {webInvites
             ? 'Anyone can scan this code with their phone camera. People who already have Event Card Scanner see '
             : 'People who already use Event Card Scanner can scan this code (Events → Join event) to see '}
-          {event?.name ? `“${event.name}”` : 'the event'}
+          {eventName ? `“${eventName}”` : 'the event'}
           {webInvites
             ? ' in the app and choose whether to join. People without the app see an invitation page with a Download button; after installing and signing in with Google they are added automatically.'
             : ' and choose whether to join. Nobody is added until they accept.'}
@@ -92,7 +102,8 @@ export default function InviteMembersScreen() {
                 <QRCode value={link} size={qrSize} accessibilityLabel="Invitation QR code" />
               </View>
               <Text variant="footnote" color="textSecondary" align="center">
-                {singleUse ? 'Single use · ' : ''}Valid until {formatDateTime(invite.expiresAt)}
+                {singleUse ? 'Single use · ' : ''}
+                {invite.reused ? 'Your open invitation · ' : ''}Valid until {formatDateTime(invite.expiresAt)}
               </Text>
             </Card>
             <View style={styles.row}>
@@ -128,11 +139,18 @@ export default function InviteMembersScreen() {
             <Card style={[styles.note, { backgroundColor: theme.colors.surfaceMuted }]}>
               <ShieldCheck size={16} color={theme.colors.accent} />
               <Text variant="footnote" color="textSecondary" style={styles.flex}>
-                {singleUse ? 'The first person to accept this invitation uses it up.' : 'Anyone with this link can join until it expires.'} You can revoke it under Invitations, and remove
-                members at any time. This code is shown only now — create a new one if you need it again.
+                {singleUse ? 'The first person to accept this invitation uses it up.' : 'Anyone with this link can join until it expires.'} Nobody joins without accepting. You can revoke it under
+                Invitations; only the event owner can remove members.
               </Text>
             </Card>
-            <Button label="Create another invitation" variant="ghost" onPress={() => setInvite(null)} />
+            <Button
+              label="Create a new invitation"
+              variant="ghost"
+              onPress={() => {
+                setForceNew(true);
+                setInvite(null);
+              }}
+            />
           </>
         ) : (
           <>

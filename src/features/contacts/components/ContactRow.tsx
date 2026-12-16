@@ -3,6 +3,8 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar, Badge, Text } from '@/components/ui';
+import { FollowUpBadge } from '@/features/followups/components/FollowUpBadge';
+import { followUpStatusMeta } from '@/features/followups/status';
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONE } from '@/features/leads/status';
 import { displayName } from '@/lib/strings';
 import { useTheme } from '@/theme';
@@ -30,7 +32,15 @@ export const ContactRow = memo(function ContactRow({ contact: c, onPress, onLong
       onPress={() => onPress(c)}
       onLongPress={onLongPress ? () => onLongPress(c) : undefined}
       accessibilityRole="button"
-      accessibilityLabel={[name, subtitle, c.leadStatus !== 'new' ? LEAD_STATUS_LABELS[c.leadStatus] : '', c.isFavorite ? 'favourite' : ''].filter(Boolean).join(', ')}
+      accessibilityLabel={[
+        name,
+        subtitle,
+        c.leadStatus !== 'new' ? LEAD_STATUS_LABELS[c.leadStatus] : '',
+        c.followUpStatus ? `follow-up ${followUpStatusMeta(c.followUpStatus).label}` : '',
+        c.isFavorite ? 'favourite' : '',
+      ]
+        .filter(Boolean)
+        .join(', ')}
       accessibilityState={{ selected: !!selected }}
       style={({ pressed }) => [
         styles.row,
@@ -72,6 +82,7 @@ export const ContactRow = memo(function ContactRow({ contact: c, onPress, onLong
       </View>
       <View style={styles.badges}>
         {c.leadStatus !== 'new' ? <Badge label={LEAD_STATUS_LABELS[c.leadStatus]} tone={LEAD_STATUS_TONE[c.leadStatus]} /> : null}
+        <FollowUpBadge status={c.followUpStatus} nextFollowUpAt={c.followUpNextAt} hidePending />
         <LeadBadge rating={c.leadRating} compact />
       </View>
     </Pressable>

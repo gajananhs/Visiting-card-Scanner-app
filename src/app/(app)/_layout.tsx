@@ -43,6 +43,7 @@ export default function AppLayout() {
         <Stack.Screen name="templates" options={modal} />
         <Stack.Screen name="contact/merge" options={modal} />
         <Stack.Screen name="reminders/edit" options={modal} />
+        <Stack.Screen name="follow-up/new" options={modal} />
         <Stack.Screen name="events/edit" options={modal} />
         <Stack.Screen name="events/invite/[id]" options={modal} />
         <Stack.Screen name="events/shared/contact/edit" options={modal} />

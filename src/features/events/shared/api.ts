@@ -1,15 +1,23 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 
+import { mapSharedFollowUp } from '@/db/repositories/followUps';
 import { getMeta, setMeta } from '@/db/repositories/meta';
 import { mapSharedRow } from '@/db/repositories/sharedContacts';
+import { currentFrom } from '@/features/followups/history';
+import { followUpStatusMeta, rememberServerStatuses } from '@/features/followups/status';
+import type { CurrentFollowUp, FollowUpRecord } from '@/features/followups/types';
+import { formatDay } from '@/lib/dates';
 import { supabase } from '@/services/supabase/client';
 import { getCurrentUserId, useAuthStore } from '@/stores/authStore';
 
 import { isInviteToken } from './invite';
 import type {
+  ActivityDetails,
   EventActivity,
   EventInvitation,
   EventMember,
+  EventOverview,
+  FollowUpOverview,
   InvitationPreview,
   PublicInvitationPreview,
   SharedContact,
@@ -154,6 +162,51 @@ export async function createInvitation(
   return { invitationId: row.invitation_id, token: row.token, expiresAt: row.expires_at };
 }
 
+const inviteKey = (userId: string, eventId: string) => `event_invite:${userId}:${eventId}`;
+
+interface StoredInvite {
+  invitationId: string;
+  token: string;
+  expiresAt: string;
+}
+
+/**
+ * Shows this user's open multi-use invitation for the event again instead of
+ * creating another one, as long as it is still active on the server and valid
+ * for at least another hour. The token itself is never stored on the server
+ * (only its hash), so the phone keeps the one it created. Single-use
+ * invitations are always new: each is meant for one person.
+ */
+export async function createOrReuseInvitation(
+  eventId: string,
+  opts: { expiresInHours: number; maxUses?: number | null; forceNew?: boolean },
+  now: number = Date.now(),
+): Promise<{ invitationId: string; token: string; expiresAt: string; reused: boolean }> {
+  const uid = getCurrentUserId();
+  const multiUse = !opts.maxUses;
+  if (uid && multiUse && !opts.forceNew) {
+    try {
+      const raw = await getMeta(inviteKey(uid, eventId));
+      const stored = raw ? (JSON.parse(raw) as StoredInvite) : null;
+      if (stored && isInviteToken(stored.token) && Date.parse(stored.expiresAt) - now > 60 * 60 * 1000) {
+        const live = (await listInvitations(eventId)).find((i) => i.id === stored.invitationId);
+        if (live && invitationState(live, now) === 'active' && !live.maxUses) return { ...stored, reused: true };
+      }
+    } catch (e) {
+      if (e instanceof SharedEventError && (e.offline || e.forbidden)) throw e;
+      // a damaged cache entry: create a new invitation
+    }
+  }
+  const created = await createInvitation(eventId, { expiresInHours: opts.expiresInHours, maxUses: opts.maxUses });
+  if (uid && multiUse) {
+    await setMeta(
+      inviteKey(uid, eventId),
+      JSON.stringify({ invitationId: created.invitationId, token: created.token, expiresAt: created.expiresAt }),
+    ).catch(() => undefined);
+  }
+  return { ...created, reused: false };
+}
+
 export async function previewInvitation(token: string): Promise<InvitationPreview> {
   if (!isInviteToken(token)) return { status: 'invalid' };
   const { data, error } = await client().rpc('get_event_invitation', { p_token: token });
@@ -188,12 +241,13 @@ export async function acceptInvitation(token: string): Promise<string> {
 export async function listInvitations(eventId: string): Promise<EventInvitation[]> {
   const { data, error } = await client()
     .from('event_invitations')
-    .select('id, expires_at, revoked_at, max_uses, use_count, created_at')
+    .select('id, created_by, expires_at, revoked_at, max_uses, use_count, created_at')
     .eq('event_id', eventId)
     .order('created_at', { ascending: false });
   if (error) fail(error);
   return (data ?? []).map((r) => ({
     id: r.id as string,
+    createdBy: (r.created_by as string) ?? '',
     expiresAt: r.expires_at as string,
     revokedAt: (r.revoked_at as string | null) ?? null,
     maxUses: (r.max_uses as number | null) ?? null,
@@ -220,7 +274,7 @@ export function invitationState(inv: EventInvitation, now = Date.now()): 'active
 export async function listMembers(eventId: string): Promise<EventMember[]> {
   const { data, error } = await client()
     .from('event_members')
-    .select('user_id, role, status, display_name, joined_at')
+    .select('user_id, role, status, display_name, joined_at, invited_by')
     .eq('event_id', eventId)
     .order('joined_at', { ascending: true });
   if (error) fail(error);
@@ -230,6 +284,7 @@ export async function listMembers(eventId: string): Promise<EventMember[]> {
     status: r.status as EventMember['status'],
     displayName: (r.display_name as string) || 'Member',
     joinedAt: r.joined_at as string,
+    invitedBy: (r.invited_by as string | null) ?? null,
   }));
 }
 
@@ -311,46 +366,262 @@ export async function cardImageUrl(path: string): Promise<string | null> {
 export async function listActivity(eventId: string, limit = 100): Promise<EventActivity[]> {
   const { data, error } = await client()
     .from('event_activity')
-    .select('id, kind, user_id, actor_name, subject_name, shared_contact_id, created_at')
+    .select('id, kind, user_id, actor_name, subject_name, shared_contact_id, created_at, details')
     .eq('event_id', eventId)
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .limit(limit);
   if (error) fail(error);
-  return (data ?? []).map((r) => ({
-    id: Number(r.id),
-    kind: r.kind as EventActivity['kind'],
-    userId: (r.user_id as string | null) ?? null,
-    actorName: (r.actor_name as string) || 'Someone',
-    subjectName: (r.subject_name as string) ?? '',
-    sharedContactId: (r.shared_contact_id as string | null) ?? null,
-    createdAt: r.created_at as string,
-  }));
+  return (data ?? []).map((r) => mapActivity(r as ActivityRow));
 }
 
-export function describeActivity(a: EventActivity): string {
-  const who = a.actorName || 'Someone';
+interface ActivityRow {
+  id: number | string;
+  kind: string;
+  user_id: string | null;
+  actor_name: string | null;
+  subject_name: string | null;
+  shared_contact_id?: string | null;
+  created_at: string;
+  details?: unknown;
+}
+
+function mapActivity(r: ActivityRow): EventActivity {
+  const d = r.details && typeof r.details === 'object' && !Array.isArray(r.details) ? (r.details as Record<string, unknown>) : {};
+  const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : undefined);
+  const details: ActivityDetails = {
+    status: str('status'),
+    previousStatus: str('previousStatus'),
+    statusLabel: str('statusLabel'),
+    nextFollowUpAt: str('nextFollowUpAt'),
+    company: str('company'),
+    invitedBy: str('invitedBy'),
+    invitedById: str('invitedById'),
+    singleUse: typeof d.singleUse === 'boolean' ? d.singleUse : undefined,
+  };
+  return {
+    id: Number(r.id),
+    kind: r.kind,
+    userId: r.user_id ?? null,
+    actorName: r.actor_name || 'Someone',
+    subjectName: r.subject_name ?? '',
+    sharedContactId: r.shared_contact_id ?? null,
+    createdAt: r.created_at,
+    details,
+  };
+}
+
+/**
+ * One line for the feed, e.g. "Kelvin scanned a new business card",
+ * "Rahul joined the event · invited by Kelvin", "Amit followed up with ABC
+ * Technologies". `you` replaces the actor's name for the signed-in user.
+ */
+export function describeActivity(a: EventActivity, opts: { myId?: string | null } = {}): string {
+  const who = opts.myId && a.userId === opts.myId ? 'You' : a.actorName || 'Someone';
+  const subject = a.subjectName || 'a contact';
+  const company = a.details.company && a.details.company !== a.subjectName ? ` (${a.details.company})` : '';
+  const statusLabel = a.details.status ? followUpStatusMeta(a.details.status).label : a.details.statusLabel ?? '';
   switch (a.kind) {
     case 'event_shared':
       return `${who} started collaborating on this event`;
     case 'event_updated':
       return `${who} updated the event details`;
     case 'invitation_created':
-      return `${who} created an invitation`;
+      return `${who} created an invitation link`;
     case 'invitation_revoked':
       return `${who} revoked an invitation`;
-    case 'member_joined':
-      return `${who} joined the event`;
+    case 'member_joined': {
+      const inviter = a.details.invitedById && opts.myId && a.details.invitedById === opts.myId ? 'you' : a.details.invitedBy || a.subjectName;
+      return inviter ? `${who} joined the event · invited by ${inviter}` : `${who} joined the event`;
+    }
     case 'member_removed':
       return `${who} removed ${a.subjectName || 'a member'}`;
     case 'member_left':
       return `${who} left the event`;
+    case 'contact_scanned':
+      return `${who} scanned a new business card: ${subject}${company}`;
     case 'contact_shared':
-      return `${who} shared ${a.subjectName || 'a contact'}`;
+      return `${who} shared ${subject}${company}`;
     case 'contact_updated':
-      return `${who} updated ${a.subjectName || 'a contact'}`;
+      return `${who} updated ${subject}`;
     case 'contact_removed':
-      return `${who} removed ${a.subjectName || 'a contact'}`;
+      return `${who} removed ${subject}`;
+    case 'follow_up_recorded':
+      return `${who} followed up with ${subject}${statusLabel ? ` · ${statusLabel}` : ''}`;
+    case 'follow_up_status_changed':
+      return `${who} changed ${subject} to ${statusLabel || 'a new status'}`;
+    case 'lead_converted':
+      return `${who} converted ${subject} into a lead`;
+    case 'customer_converted':
+      return `${who} converted ${subject} into a customer`;
+    case 'follow_up_scheduled':
+      return a.details.nextFollowUpAt
+        ? `${who} scheduled a follow-up with ${subject} for ${formatDay(a.details.nextFollowUpAt)}`
+        : `${who} scheduled a follow-up with ${subject}`;
     default:
-      return who;
+      return `${who} updated the event`;
   }
+}
+
+/* --------------------------------- follow-ups -------------------------------- */
+
+interface FollowUpRow {
+  id: string;
+  user_id: string | null;
+  event_id: string;
+  shared_contact_id: string;
+  actor_name: string;
+  status: string;
+  previous_status: string | null;
+  notes: string;
+  followed_up_at: string;
+  next_follow_up_at: string | null;
+  recorded_at: string | null;
+  created_at: string;
+}
+
+/** Every member's follow-ups on one shared card (RLS: members only). */
+export async function listSharedFollowUps(sharedContactId: string): Promise<FollowUpRecord[]> {
+  if (!isUuid(sharedContactId)) return [];
+  const { data, error } = await client()
+    .from('event_contact_follow_ups')
+    .select('id, user_id, event_id, shared_contact_id, actor_name, status, previous_status, notes, followed_up_at, next_follow_up_at, recorded_at, created_at')
+    .eq('shared_contact_id', sharedContactId)
+    .is('deleted_at', null)
+    .order('followed_up_at', { ascending: false })
+    .order('recorded_at', { ascending: false })
+    .limit(500);
+  if (error) fail(error);
+  return ((data ?? []) as FollowUpRow[]).map(mapSharedFollowUp);
+}
+
+/** Current team status of several shared cards (the user's own shares, from the contact screen). */
+export async function latestTeamFollowUps(sharedContactIds: string[]): Promise<Map<string, CurrentFollowUp>> {
+  const ids = sharedContactIds.filter(isUuid);
+  const out = new Map<string, CurrentFollowUp>();
+  if (!ids.length) return out;
+  const { data, error } = await client()
+    .from('event_contact_follow_ups')
+    .select('id, user_id, event_id, shared_contact_id, actor_name, status, previous_status, notes, followed_up_at, next_follow_up_at, recorded_at, created_at')
+    .in('shared_contact_id', ids.slice(0, 100))
+    .is('deleted_at', null)
+    .limit(2000);
+  if (error) fail(error);
+  const by = new Map<string, FollowUpRecord[]>();
+  for (const r of ((data ?? []) as FollowUpRow[]).map(mapSharedFollowUp)) {
+    by.set(r.subjectId, [...(by.get(r.subjectId) ?? []), r]);
+  }
+  for (const [id, records] of by) out.set(id, currentFrom(records));
+  return out;
+}
+
+const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
+
+export function mapOverview(raw: unknown): FollowUpOverview {
+  const o = (raw ?? {}) as Record<string, any>;
+  const totals = o.totals ?? {};
+  const byStatus: Record<string, number> = {};
+  for (const [k, v] of Object.entries((totals.byStatus ?? {}) as Record<string, unknown>)) byStatus[k] = num(v);
+  const statuses = Array.isArray(o.statuses)
+    ? o.statuses.map((s: Record<string, unknown>) => ({
+        key: String(s.key ?? ''),
+        label: String(s.label ?? ''),
+        category: String(s.category ?? 'active'),
+        isConversion: !!s.isConversion,
+      }))
+    : [];
+  rememberServerStatuses(statuses);
+  return {
+    totals: {
+      cards: num(totals.cards),
+      followedUp: num(totals.followedUp),
+      followUps: num(totals.followUps),
+      overdue: num(totals.overdue),
+      byStatus,
+    },
+    statuses,
+    members: (Array.isArray(o.members) ? o.members : []).map((m: Record<string, unknown>) => ({
+      userId: String(m.userId ?? ''),
+      name: String(m.name ?? '') || 'Member',
+      role: m.role === 'owner' ? 'owner' : 'member',
+      status: m.status === 'removed' || m.status === 'left' ? m.status : 'active',
+      cardsScanned: num(m.cardsScanned),
+      followUps: num(m.followUps),
+      conversions: num(m.conversions),
+    })),
+    contacts: (Array.isArray(o.contacts) ? o.contacts : []).map((c: Record<string, unknown>) => ({
+      id: String(c.id ?? ''),
+      status: String(c.status ?? 'pending'),
+      lastFollowUpAt: (c.lastFollowUpAt as string | null) ?? null,
+      nextFollowUpAt: (c.nextFollowUpAt as string | null) ?? null,
+      lastActorName: String(c.lastActorName ?? ''),
+      records: num(c.records),
+    })),
+    generatedAt: String(o.generatedAt ?? new Date().toISOString()),
+  };
+}
+
+/** Follow-up statistics for one event (members only; computed by the server from the records). */
+export async function fetchFollowUpOverview(eventId: string): Promise<FollowUpOverview> {
+  if (!isUuid(eventId)) throw new SharedEventError('Unknown event.');
+  const { data, error } = await client().rpc('event_follow_up_overview', { p_event_id: eventId });
+  if (error) fail(error);
+  return mapOverview(data);
+}
+
+/* ------------------------------- home overview ------------------------------- */
+
+const overviewKey = (userId: string) => `event_overview:${userId}`;
+
+function mapEventOverview(raw: Record<string, unknown>): EventOverview {
+  const last = raw.lastActivity && typeof raw.lastActivity === 'object' ? (raw.lastActivity as Record<string, unknown>) : null;
+  return {
+    eventId: String(raw.eventId ?? ''),
+    name: String(raw.name ?? ''),
+    location: String(raw.location ?? ''),
+    city: String(raw.city ?? ''),
+    startsOn: (raw.startsOn as string | null) ?? null,
+    endsOn: (raw.endsOn as string | null) ?? null,
+    startTime: String(raw.startTime ?? ''),
+    endTime: String(raw.endTime ?? ''),
+    role: raw.role === 'owner' ? 'owner' : 'member',
+    ownerName: String(raw.ownerName ?? ''),
+    memberCount: num(raw.memberCount),
+    contactCount: num(raw.contactCount),
+    followedUpCount: num(raw.followedUpCount),
+    lastActivity: last
+      ? mapActivity({
+          id: 0,
+          kind: String(last.kind ?? ''),
+          user_id: (last.userId as string | null) ?? null,
+          actor_name: (last.actorName as string | null) ?? '',
+          subject_name: (last.subjectName as string | null) ?? '',
+          created_at: String(last.createdAt ?? ''),
+          details: last.details,
+        })
+      : null,
+    joinedAt: String(raw.joinedAt ?? ''),
+  };
+}
+
+/** Last known home overview for this account (offline). */
+export async function cachedEventOverview(): Promise<EventOverview[]> {
+  const uid = getCurrentUserId();
+  if (!uid) return [];
+  try {
+    const raw = await getMeta(overviewKey(uid));
+    return raw ? (JSON.parse(raw) as EventOverview[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Events the user is in, newest activity first, with counts; refreshes the cache. */
+export async function fetchEventOverview(): Promise<EventOverview[]> {
+  const uid = getCurrentUserId();
+  const { data, error } = await client().rpc('my_event_overview');
+  if (error) fail(error);
+  const list = (Array.isArray(data) ? data : []).map((r) => mapEventOverview(r as Record<string, unknown>));
+  if (uid) await setMeta(overviewKey(uid), JSON.stringify(list));
+  return list;
 }

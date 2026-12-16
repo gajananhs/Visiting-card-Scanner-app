@@ -111,6 +111,10 @@ export interface ContactListItem extends Contact {
   thumbnailUri: string | null;
   /** Earliest pending follow-up, when the query computed it. */
   nextFollowUpAt?: ISODateString | null;
+  /** Status of the latest follow-up record (null: none recorded, i.e. pending). */
+  followUpStatus?: string | null;
+  /** Next planned date of that latest follow-up (for "overdue"). */
+  followUpNextAt?: string | null;
 }
 
 /** Lead pipeline fields are edited on their own, never through a contact draft. */

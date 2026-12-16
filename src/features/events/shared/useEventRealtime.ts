@@ -6,7 +6,7 @@ import { supabase } from '@/services/supabase/client';
 
 import { isUuid } from './api';
 
-export type RealtimeTopic = 'contacts' | 'members' | 'activity';
+export type RealtimeTopic = 'contacts' | 'members' | 'activity' | 'followups';
 
 /**
  * Live updates for one event while its screen is open. Supabase Realtime only
@@ -47,6 +47,9 @@ export function useEventRealtime(eventId: string | null | undefined, onChange: (
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'event_activity', filter }, () =>
           handler.current('activity'),
         )
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'event_contact_follow_ups', filter }, () =>
+          handler.current('followups'),
+        )
         .subscribe();
     })();
 
@@ -55,4 +58,39 @@ export function useEventRealtime(eventId: string | null | undefined, onChange: (
       if (channel) void client.removeChannel(channel);
     };
   }, [eventId, enabled]);
+}
+
+/**
+ * New activity in any event the user belongs to (home screen). Without a
+ * filter, Realtime still only delivers rows the user may read.
+ */
+export function useActivityFeed(onActivity: (() => void) | null) {
+  const handler = useRef(onActivity);
+  useEffect(() => {
+    handler.current = onActivity;
+  });
+  const enabled = !!onActivity;
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !enabled) return;
+    let channel: RealtimeChannel | null = null;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await client.realtime.setAuth();
+      } catch {
+        // keep the token supabase-js already holds
+      }
+      if (cancelled) return;
+      channel = client
+        .channel(`event-activity:${uuid()}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'event_activity' }, () => handler.current?.())
+        .subscribe();
+    })();
+    return () => {
+      cancelled = true;
+      if (channel) void client.removeChannel(channel);
+    };
+  }, [enabled]);
 }

@@ -36,6 +36,8 @@ export interface ContactQuery {
    */
   followUp?: 'overdue' | 'due' | 'none' | null;
   followUpBefore?: string;
+  /** Any of these current follow-up statuses (`pending` includes contacts without any follow-up). */
+  followUpStatuses?: string[];
 }
 
 /** Normalised text used for offline full-text-ish search (LIKE on tokens). */
@@ -98,6 +100,16 @@ export function contactToRow(draft: ContactDraft): Row {
 const NEXT_FOLLOW_UP = `(SELECT MIN(r.due_at) FROM follow_up_reminders r
   WHERE r.contact_id = c.id AND r.deleted_at IS NULL AND r.status = 'pending')`;
 
+/** Status of the latest follow-up record (by when it happened), or null when there is none. */
+const FOLLOW_UP_STATUS = `(SELECT f.status FROM contact_follow_ups f
+  WHERE f.contact_id = c.id AND f.deleted_at IS NULL
+  ORDER BY julianday(f.followed_up_at) DESC, julianday(f.created_at) DESC, f.id DESC LIMIT 1)`;
+
+/** Next planned date of the latest follow-up record. */
+const FOLLOW_UP_NEXT = `(SELECT f.next_follow_up_at FROM contact_follow_ups f
+  WHERE f.contact_id = c.id AND f.deleted_at IS NULL
+  ORDER BY julianday(f.followed_up_at) DESC, julianday(f.created_at) DESC, f.id DESC LIMIT 1)`;
+
 const ORDER: Record<ContactSort, string> = {
   name: `CASE WHEN c.full_name = '' THEN c.company ELSE c.full_name END COLLATE NOCASE ASC`,
   recent: 'c.created_at DESC',
@@ -157,12 +169,28 @@ export async function listContacts(q: ContactQuery = {}, db: Database = getDatab
     params.push(q.followUpBefore ?? nowIso());
   }
 
-  const rows = await db.getAllAsync<ContactRow & { thumbnail_uri: string | null; next_follow_up_at: string | null }>(
+  if (q.followUpStatuses?.length) {
+    const wantsPending = q.followUpStatuses.includes('pending');
+    const others = q.followUpStatuses.filter((s) => s !== 'pending');
+    const parts: string[] = [];
+    if (others.length) {
+      parts.push(`${FOLLOW_UP_STATUS} IN (${others.map(() => '?').join(',')})`);
+      params.push(...others);
+    }
+    if (wantsPending) parts.push(`COALESCE(${FOLLOW_UP_STATUS}, 'pending') = 'pending'`);
+    where.push(`(${parts.join(' OR ')})`);
+  }
+
+  const rows = await db.getAllAsync<
+    ContactRow & { thumbnail_uri: string | null; next_follow_up_at: string | null; follow_up_status: string | null; follow_up_next: string | null }
+  >(
     `SELECT c.*,
        (SELECT i.local_uri FROM contact_card_images i
          WHERE i.contact_id = c.id AND i.deleted_at IS NULL AND i.local_uri IS NOT NULL
          ORDER BY CASE i.side WHEN 'front' THEN 0 ELSE 1 END LIMIT 1) AS thumbnail_uri,
-       ${NEXT_FOLLOW_UP} AS next_follow_up_at
+       ${NEXT_FOLLOW_UP} AS next_follow_up_at,
+       ${FOLLOW_UP_STATUS} AS follow_up_status,
+       ${FOLLOW_UP_NEXT} AS follow_up_next
      FROM contacts c
      WHERE ${where.join(' AND ')}
      ORDER BY ${ORDER[q.sort ?? 'name']}
@@ -179,6 +207,8 @@ export async function listContacts(q: ContactQuery = {}, db: Database = getDatab
     tags: tagsByContact.get(r.id) ?? [],
     thumbnailUri: r.thumbnail_uri,
     nextFollowUpAt: r.next_follow_up_at,
+    followUpStatus: r.follow_up_status,
+    followUpNextAt: r.follow_up_next,
   }));
 }
 
@@ -292,6 +322,7 @@ export async function deleteContact(id: string, db: Database = getDatabase()): P
       'contact_notes',
       'contact_interactions',
       'follow_up_reminders',
+      'contact_follow_ups',
       'event_contacts',
       'document_links',
     ] as const) {
@@ -337,6 +368,7 @@ export async function mergeContacts(
       'contact_notes',
       'contact_interactions',
       'follow_up_reminders',
+      'contact_follow_ups',
       'event_contacts',
       'contact_tags',
       'document_links',
@@ -369,7 +401,7 @@ export async function mergeContacts(
     }
     await softDeleteWhere('contacts', 'id = ?', [secondaryId], db);
   });
-  emitChange('contacts', 'contact_tags', 'event_contacts', 'document_links');
+  emitChange('contacts', 'contact_tags', 'event_contacts', 'document_links', 'contact_follow_ups');
 }
 
 

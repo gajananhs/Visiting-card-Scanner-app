@@ -13,3 +13,4 @@ export * as templatesRepo from './repositories/templates';
 export * as documentsRepo from './repositories/documents';
 export * as reportsRepo from './repositories/reports';
 export * as sharedContactsRepo from './repositories/sharedContacts';
+export * as followUpsRepo from './repositories/followUps';

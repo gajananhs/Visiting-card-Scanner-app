@@ -106,6 +106,15 @@ export async function eventsSharedTo(contactId: string, db: Database = getDataba
   return rows.map((r) => r.event_id);
 }
 
+/** The live shared copies of one of the user's contacts: shared card id and event id. */
+export async function sharesOfContact(contactId: string, db: Database = getDatabase()): Promise<{ id: string; eventId: string }[]> {
+  const rows = await db.getAllAsync<{ id: string; event_id: string }>(
+    'SELECT id, event_id FROM event_shared_contacts WHERE source_contact_id = ? AND deleted_at IS NULL ORDER BY scanned_at DESC',
+    [contactId],
+  );
+  return rows.map((r) => ({ id: r.id, eventId: r.event_id }));
+}
+
 /**
  * Shares one of the user's own contacts with an event. Idempotent: sharing the
  * same contact with the same event again returns the existing share.
@@ -114,6 +123,8 @@ export async function shareContactWithEvent(
   eventId: string,
   contactId: string,
   db: Database = getDatabase(),
+  /** `scan`: scanned straight into the event (logged as "scanned a card"); `share`: an existing contact. */
+  origin: 'scan' | 'share' = 'share',
 ): Promise<{ id: string; alreadyShared: boolean }> {
   const existing = await findShared(eventId, contactId, db);
   if (existing) return { id: existing.id, alreadyShared: true };
@@ -164,6 +175,7 @@ export async function shareContactWithEvent(
       card_image_local_uri: imageUri,
       card_image_path: null,
       scanned_at: now,
+      origin,
     },
     db,
   );

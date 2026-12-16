@@ -25,7 +25,7 @@ export function useHomeData() {
   const recent = useLiveQuery(
     () => contactsRepo.listContacts({ sort: 'recent', limit: 5 }),
     [],
-    ['contacts', 'contact_tags', 'contact_card_images'],
+    ['contacts', 'contact_tags', 'contact_card_images', 'contact_follow_ups'],
   );
   const due = useLiveQuery(
     () => remindersRepo.listReminders({ status: 'pending', limit: 3 }),

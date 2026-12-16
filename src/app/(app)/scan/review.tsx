@@ -210,7 +210,8 @@ export default function ReviewScreen() {
       if (sharedEvent) {
         // Saved privately first; the shared copy is queued and uploads when online.
         try {
-          await sharedContactsRepo.shareContactWithEvent(sharedEvent.id, res.contactId);
+          // A merge into an existing contact is a re-scan of someone already known: still a scan.
+          await sharedContactsRepo.shareContactWithEvent(sharedEvent.id, res.contactId, undefined, 'scan');
         } catch {
           shareFailed = true;
         }

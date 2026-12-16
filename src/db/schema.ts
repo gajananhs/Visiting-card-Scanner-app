@@ -289,6 +289,39 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS idx_event_contact_notes_contact ON event_contact_notes(shared_contact_id, created_at);
   `,
+  /* v5 — follow-up history (private contacts and cards shared with an event), how a shared card was added */
+  `
+  ALTER TABLE event_shared_contacts ADD COLUMN origin TEXT NOT NULL DEFAULT 'share';
+
+  CREATE TABLE IF NOT EXISTS contact_follow_ups (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    contact_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    previous_status TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    followed_up_at TEXT NOT NULL,
+    next_follow_up_at TEXT,
+    ${timestamps}
+  );
+  CREATE INDEX IF NOT EXISTS idx_contact_follow_ups_contact ON contact_follow_ups(contact_id, followed_up_at);
+
+  CREATE TABLE IF NOT EXISTS event_contact_follow_ups (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    event_id TEXT NOT NULL,
+    shared_contact_id TEXT NOT NULL,
+    actor_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    previous_status TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    followed_up_at TEXT NOT NULL,
+    next_follow_up_at TEXT,
+    recorded_at TEXT,
+    ${timestamps}
+  );
+  CREATE INDEX IF NOT EXISTS idx_event_follow_ups_contact ON event_contact_follow_ups(shared_contact_id, followed_up_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

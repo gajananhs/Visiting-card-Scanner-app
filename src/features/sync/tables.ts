@@ -98,6 +98,8 @@ export const TABLE_CONFIG: Record<SyncedTable, TableConfig> = {
     localOnly: ['notification_id'],
     files: [],
   },
+  // Append-only history of the user's own follow-ups (private, owner-only).
+  contact_follow_ups: { name: 'contact_follow_ups', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
   event_contacts: { name: 'event_contacts', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
   message_templates: { name: 'message_templates', jsonColumns: [], boolColumns: [], localOnly: [], files: [] },
   documents: {
@@ -134,6 +136,18 @@ export const TABLE_CONFIG: Record<SyncedTable, TableConfig> = {
   },
   event_contact_notes: {
     name: 'event_contact_notes',
+    jsonColumns: [],
+    boolColumns: [],
+    localOnly: [],
+    files: [],
+    ownRowsOnly: true,
+  },
+  // Follow-ups this user recorded on cards shared with an event. Saved here
+  // first (so they work offline) and uploaded like any other row; the server
+  // fills in actor_name, previous_status and recorded_at and refuses changes
+  // to a record once stored. Other members' records are read live.
+  event_contact_follow_ups: {
+    name: 'event_contact_follow_ups',
     jsonColumns: [],
     boolColumns: [],
     localOnly: [],

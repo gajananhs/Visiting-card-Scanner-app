@@ -32,6 +32,9 @@ import {
 } from '@/features/events/shared/api';
 import { useSharedCardImage } from '@/features/events/shared/SharedCardThumb';
 import type { SharedContact } from '@/features/events/shared/types';
+import { FollowUpBadge } from '@/features/followups/components/FollowUpBadge';
+import { FollowUpPanel } from '@/features/followups/components/FollowUpPanel';
+import { useSharedFollowUps } from '@/features/followups/hooks';
 import { LEAD_STATUS_LABELS } from '@/features/leads/status';
 import { formatDateTime, relativeTime } from '@/lib/dates';
 import { haptics } from '@/lib/haptics';
@@ -56,6 +59,7 @@ export default function SharedContactScreen() {
   const [isOwner, setIsOwner] = useState(false);
   const [notes, setNotes] = useState<sharedContactsRepo.SharedNote[]>([]);
   const [draftNote, setDraftNote] = useState('');
+  const followUps = useSharedFollowUps(eventId, id);
 
   const load = useCallback(async () => {
     const [own, pendingIds, events] = await Promise.all([
@@ -225,7 +229,8 @@ export default function SharedContactScreen() {
             </Text>
           ) : null}
           <View style={styles.badges}>
-            <Badge label={LEAD_STATUS_LABELS[c.leadStatus]} tone="info" />
+            <FollowUpBadge status={followUps.current.status} nextFollowUpAt={followUps.current.nextFollowUpAt} short={false} />
+            <Badge label={`Lead: ${LEAD_STATUS_LABELS[c.leadStatus]}`} tone="neutral" />
             {pending ? <Badge label="Waiting to upload" tone="warning" /> : null}
           </View>
           <Text variant="footnote" color="textTertiary">
@@ -271,6 +276,26 @@ export default function SharedContactScreen() {
           ) : (
             <Button label="Save to my contacts" icon={UserPlus} variant="secondary" style={styles.flex} onPress={() => void saveToMyContacts()} />
           )}
+        </View>
+
+        <View style={styles.gap}>
+          <GroupLabel title="Team follow-up" />
+          <FollowUpPanel
+            current={followUps.current}
+            records={followUps.records}
+            loading={followUps.access === 'loading'}
+            onRecord={() =>
+              router.push({
+                pathname: '/follow-up/new',
+                params: { eventId, sharedContactId: id, name: c.fullName || c.company || '' },
+              })
+            }
+            scopeNote={
+              followUps.access === 'offline'
+                ? "You're offline: showing what this phone knows. Follow-ups you record now upload later."
+                : 'Shared with all event members, with your name on each record.'
+            }
+          />
         </View>
 
         <View style={styles.gap}>

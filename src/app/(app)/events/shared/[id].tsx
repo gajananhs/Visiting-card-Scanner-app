@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import {
   Activity as ActivityIcon,
   CalendarDays,
+  ListChecks,
   Clock,
   CloudOff,
   LogOut,
@@ -36,12 +37,16 @@ import {
 } from '@/components/ui';
 import { goBack } from '@/components/ui/ScreenHeader';
 import { formatEventDates, formatEventTimes } from '@/features/events/format';
-import { describeActivity, invitationState, leaveEvent, removeMember, revokeInvitation } from '@/features/events/shared/api';
+import { invitationState, leaveEvent, removeMember, revokeInvitation } from '@/features/events/shared/api';
+import { ActivityItem } from '@/features/events/shared/components/ActivityItem';
+import { FollowUpsTab } from '@/features/events/shared/components/FollowUpsTab';
 import { useSharedEventData } from '@/features/events/shared/hooks';
 import type { SharedContactItem } from '@/features/events/shared/merge';
 import { SharedCardThumb } from '@/features/events/shared/SharedCardThumb';
 import type { EventMember } from '@/features/events/shared/types';
-import { LEAD_STATUS_LABELS } from '@/features/leads/status';
+import { FollowUpBadge } from '@/features/followups/components/FollowUpBadge';
+import { followUpTotals } from '@/features/followups/stats';
+import type { CurrentFollowUp } from '@/features/followups/types';
 import { formatDateTime, relativeTime } from '@/lib/dates';
 import { haptics } from '@/lib/haptics';
 import { pluralize } from '@/lib/strings';
@@ -51,7 +56,7 @@ import { useScanStore } from '@/stores/scanStore';
 import { toast } from '@/stores/toastStore';
 import { useTheme } from '@/theme';
 
-type Tab = 'overview' | 'contacts' | 'members' | 'activity' | 'invitations';
+type Tab = 'overview' | 'followups' | 'contacts' | 'members' | 'activity' | 'invitations';
 
 /**
  * Collaborative event dashboard, for the owner and for members. Shared data is
@@ -67,13 +72,16 @@ export default function SharedEventScreen() {
   const data = useSharedEventData(id);
   const { summary, access } = data;
   const isOwner = summary?.role === 'owner';
+  const totals = followUpTotals(data.contacts.map((c) => data.statusOf(c.contact.id)));
 
+  // Every member can invite; the owner also sees and manages everyone's invitations.
   const tabs: { value: Tab; label: string }[] = [
     { value: 'overview', label: 'Overview' },
+    { value: 'followups', label: 'Follow-ups' },
     { value: 'contacts', label: `Shared contacts${summary ? ` ${data.contacts.length}` : ''}` },
     { value: 'members', label: `Members${summary ? ` ${summary.memberCount}` : ''}` },
     { value: 'activity', label: 'Activity' },
-    ...(isOwner ? [{ value: 'invitations' as Tab, label: 'Invitations' }] : []),
+    { value: 'invitations', label: isOwner ? 'Invitations' : 'My invitations' },
   ];
 
   const scan = () => {
@@ -203,17 +211,27 @@ export default function SharedEventScreen() {
             <View style={styles.stats}>
               <Stat label="Members" value={summary.memberCount} onPress={() => setTab('members')} />
               <Stat label="Shared contacts" value={data.contacts.length} onPress={() => setTab('contacts')} />
+              <Stat label="Followed up" value={totals.followedUp} onPress={() => setTab('followups')} />
             </View>
+            {totals.overdue ? (
+              <Button
+                label={`${totals.overdue} overdue follow-up${totals.overdue === 1 ? '' : 's'}`}
+                icon={ListChecks}
+                variant="dangerSoft"
+                fullWidth
+                onPress={() => setTab('followups')}
+              />
+            ) : null}
 
             <Button label="Scan Business Card" icon={ScanLine} variant="accent" size="lg" fullWidth onPress={scan} testID="shared-scan" />
-            {isOwner ? <Button label="Invite Members" icon={UserPlus} variant="secondary" fullWidth onPress={invite} testID="invite-members" /> : null}
+            <Button label="Invite Members" icon={UserPlus} variant="secondary" fullWidth onPress={invite} testID="invite-members" />
 
             <View>
               <GroupLabel title="Recent activity" />
               {data.activity.length ? (
                 <ListGroup>
                   {data.activity.slice(0, 5).map((a) => (
-                    <ListRow key={a.id} title={describeActivity(a)} subtitle={relativeTime(a.createdAt)} icon={ActivityIcon} numberOfLines={2} />
+                    <ActivityItem key={a.id} activity={a} myId={myId} />
                   ))}
                 </ListGroup>
               ) : (
@@ -225,11 +243,25 @@ export default function SharedEventScreen() {
           </View>
         ) : null}
 
-        {tab === 'contacts' ? <ContactsTab items={data.contacts} names={data.names} eventId={id} onScan={scan} /> : null}
+        {tab === 'followups' ? (
+          <FollowUpsTab
+            overview={data.followUps}
+            contacts={data.contacts}
+            statusOf={data.statusOf}
+            eventId={id}
+            myId={myId}
+            offline={access === 'offline'}
+          />
+        ) : null}
+
+        {tab === 'contacts' ? (
+          <ContactsTab items={data.contacts} names={data.names} eventId={id} onScan={scan} statusOf={data.statusOf} />
+        ) : null}
 
         {tab === 'members' ? (
           <MembersTab
             members={data.members}
+            names={data.names}
             isOwner={isOwner}
             myId={myId}
             onInvite={invite}
@@ -257,13 +289,11 @@ export default function SharedEventScreen() {
           data.activity.length ? (
             <ListGroup>
               {data.activity.map((a) => (
-                <ListRow
+                <ActivityItem
                   key={a.id}
-                  title={describeActivity(a)}
-                  subtitle={formatDateTime(a.createdAt)}
-                  icon={ActivityIcon}
-                  numberOfLines={2}
-                  chevron={!!a.sharedContactId && a.kind !== 'contact_removed'}
+                  activity={a}
+                  myId={myId}
+                  absoluteTime
                   onPress={
                     a.sharedContactId && a.kind !== 'contact_removed'
                       ? () => router.push({ pathname: '/events/shared/contact/[id]', params: { id: a.sharedContactId!, eventId: id } })
@@ -273,28 +303,40 @@ export default function SharedEventScreen() {
               ))}
             </ListGroup>
           ) : (
-            <EmptyState compact icon={ActivityIcon} title="No activity yet" message="Joins, shared cards and changes appear here." />
+            <EmptyState
+              compact
+              icon={ActivityIcon}
+              title="No activity yet"
+              message="Joins, scanned cards, follow-ups and changes appear here."
+            />
           )
         ) : null}
 
-        {tab === 'invitations' && isOwner ? (
+        {tab === 'invitations' ? (
           <View style={styles.gap}>
             <Button label="New invitation" icon={QrCode} variant="accent" fullWidth onPress={invite} />
+            <Text variant="caption" color="textTertiary">
+              {isOwner
+                ? 'Invitations from every member. Revoke any of them; people who already joined stay members.'
+                : 'Invitations you created. People you invite still have to accept before they join.'}
+            </Text>
             {data.invitations.length ? (
               <ListGroup>
                 {data.invitations.map((inv) => {
                   const state = invitationState(inv);
                   const label = { active: 'Active', revoked: 'Revoked', expired: 'Expired', used: 'Used' }[state];
+                  const byMe = inv.createdBy === myId;
+                  const by = byMe ? '' : ` by ${data.names.get(inv.createdBy ?? '') || 'a member'}`;
                   return (
                     <ListRow
                       key={inv.id}
-                      title={`Created ${formatDateTime(inv.createdAt)}`}
+                      title={`Created ${formatDateTime(inv.createdAt)}${by}`}
                       subtitle={`${pluralize(inv.useCount, 'join')}${inv.maxUses ? ` of ${inv.maxUses}` : ''} · ${
                         state === 'active' ? `expires ${formatDateTime(inv.expiresAt)}` : label.toLowerCase()
                       }`}
                       icon={QrCode}
                       trailing={
-                        state === 'active' ? (
+                        state === 'active' && (isOwner || byMe) ? (
                           <Button
                             label="Revoke"
                             size="sm"
@@ -341,11 +383,13 @@ function ContactsTab({
   names,
   eventId,
   onScan,
+  statusOf,
 }: {
   items: SharedContactItem[];
   names: Map<string, string>;
   eventId: string;
   onScan: () => void;
+  statusOf: (id: string) => CurrentFollowUp;
 }) {
   if (!items.length) {
     return (
@@ -375,7 +419,13 @@ function ContactsTab({
             .join('\n')}
           numberOfLines={3}
           leading={<SharedCardThumb contact={c} size={48} />}
-          trailing={c.leadStatus !== 'new' ? <Badge label={LEAD_STATUS_LABELS[c.leadStatus]} /> : pending ? <Badge label="Pending" tone="warning" /> : undefined}
+          trailing={
+            pending ? (
+              <Badge label="Uploading" tone="warning" />
+            ) : (
+              <FollowUpBadge status={statusOf(c.id).status} nextFollowUpAt={statusOf(c.id).nextFollowUpAt} />
+            )
+          }
           chevron
           onPress={() => router.push({ pathname: '/events/shared/contact/[id]', params: { id: c.id, eventId } })}
         />
@@ -386,12 +436,14 @@ function ContactsTab({
 
 function MembersTab({
   members,
+  names,
   isOwner,
   myId,
   onInvite,
   onRemove,
 }: {
   members: EventMember[];
+  names: Map<string, string>;
   isOwner: boolean;
   myId: string | null;
   onInvite: () => void;
@@ -400,13 +452,22 @@ function MembersTab({
   const theme = useTheme();
   return (
     <View style={styles.gap}>
-      {isOwner ? <Button label="Invite Members" icon={UserPlus} variant="secondary" fullWidth onPress={onInvite} /> : null}
+      <Button label="Invite Members" icon={UserPlus} variant="secondary" fullWidth onPress={onInvite} />
       <ListGroup>
         {members.map((m) => (
           <ListRow
             key={m.userId}
             title={`${m.displayName}${m.userId === myId ? ' (you)' : ''}`}
-            subtitle={`${m.role === 'owner' ? 'Owner' : 'Member'} · joined ${relativeTime(m.joinedAt)}`}
+            subtitle={[
+              m.role === 'owner' ? 'Owner' : 'Member',
+              `joined ${relativeTime(m.joinedAt)}`,
+              m.role !== 'owner' && m.invitedBy
+                ? `invited by ${m.invitedBy === myId ? 'you' : names.get(m.invitedBy) || 'a former member'}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            numberOfLines={2}
             leading={<Avatar name={m.displayName} size={36} />}
             trailing={
               isOwner && m.role !== 'owner' ? (

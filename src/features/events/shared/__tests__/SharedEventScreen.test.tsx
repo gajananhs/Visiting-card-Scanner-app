@@ -71,8 +71,8 @@ function data(role: 'owner' | 'member', over: Partial<SharedEventData> = {}): Sh
       lastActivityAt: now,
     },
     members: [
-      { userId: 'user_A', role: 'owner', status: 'active', displayName: 'Asha', joinedAt: now },
-      { userId: 'user_B', role: 'member', status: 'active', displayName: 'Bala', joinedAt: now },
+      { userId: 'user_A', role: 'owner', status: 'active', displayName: 'Asha', joinedAt: now, invitedBy: null },
+      { userId: 'user_B', role: 'member', status: 'active', displayName: 'Bala', joinedAt: now, invitedBy: 'user_A' },
     ],
     names: new Map([
       ['user_A', 'Asha'],
@@ -104,8 +104,34 @@ function data(role: 'owner' | 'member', over: Partial<SharedEventData> = {}): Sh
         mine: false,
       },
     ],
-    activity: [{ id: 1, kind: 'contact_shared', userId: 'user_B', actorName: 'Bala', subjectName: 'Priya Sharma', sharedContactId: 's1', createdAt: now }],
+    activity: [
+      {
+        id: 1,
+        kind: 'contact_shared',
+        userId: 'user_B',
+        actorName: 'Bala',
+        subjectName: 'Priya Sharma',
+        sharedContactId: 's1',
+        createdAt: now,
+        details: {},
+      },
+    ],
     invitations: [],
+    followUps: {
+      totals: { cards: 1, followedUp: 1, followUps: 2, overdue: 0, byStatus: { discussing: 1 } },
+      statuses: [],
+      members: [
+        { userId: 'user_A', name: 'Asha', role: 'owner', status: 'active', cardsScanned: 0, followUps: 1, conversions: 0 },
+        { userId: 'user_B', name: 'Bala', role: 'member', status: 'active', cardsScanned: 1, followUps: 1, conversions: 1 },
+      ],
+      contacts: [{ id: 's1', status: 'discussing', lastFollowUpAt: now, nextFollowUpAt: null, lastActorName: 'Asha', records: 2 }],
+      generatedAt: now,
+    },
+    pendingFollowUps: [],
+    statusOf: (id: string) =>
+      id === 's1'
+        ? { status: 'discussing', lastFollowUpAt: now, nextFollowUpAt: null, lastActorName: 'Asha', records: 2 }
+        : { status: 'pending', lastFollowUpAt: null, nextFollowUpAt: null, lastActorName: '', records: 0 },
     refreshing: false,
     refresh: jest.fn(),
     ...over,
@@ -130,20 +156,45 @@ describe('event team dashboard', () => {
     expect(router.push).toHaveBeenCalledWith('/scan/camera');
   });
 
-  it('member: shared contacts show who scanned them; no invitation management', async () => {
+  it('member: can invite (own invitations only); shared contacts show who scanned them and the follow-up status', async () => {
     hook.mockReturnValue(data('member'));
     await render(<SharedEventScreen />);
-    expect(screen.queryByTestId('invite-members')).toBeNull();
+    expect(screen.getByTestId('invite-members')).toBeTruthy();
     expect(screen.queryByText('Invitations')).toBeNull();
+    expect(screen.getByText('My invitations')).toBeTruthy();
     await fireEvent.press(screen.getByText('Shared contacts 1'));
     expect(screen.getByText('Priya Sharma')).toBeTruthy();
     expect(screen.getByText(/Scanned by Bala/)).toBeTruthy();
+    expect(screen.getByText('Discussing')).toBeTruthy();
+
+    // Members tab: who invited whom (the signed-in user_A invited Bala); only the owner can remove members.
+    await fireEvent.press(screen.getByText('Members 2'));
+    expect(screen.getByText(/invited by you/)).toBeTruthy();
+    expect(screen.queryByLabelText('Remove Bala')).toBeNull();
 
     await fireEvent.press(screen.getByText('Overview'));
     await fireEvent.press(screen.getByTestId('shared-scan'));
     // A member's scan is shared with the event but not added to anyone's private event list.
     expect(useScanStore.getState().eventId).toBeNull();
     expect(useScanStore.getState().sharedEvent?.id).toBe('e0000000-0000-0000-0000-00000000000a');
+  });
+
+  it('follow-ups tab: totals, status distribution and member performance', async () => {
+    hook.mockReturnValue(data('member'));
+    await render(<SharedEventScreen />);
+    await fireEvent.press(screen.getByText('Follow-ups'));
+    expect(screen.getByText('1 of 1 cards followed up')).toBeTruthy();
+    expect(screen.getByText('100%')).toBeTruthy();
+    expect(screen.getByText('Member performance')).toBeTruthy();
+    expect(screen.getByLabelText('Bala: 1 cards scanned, 1 follow-ups completed, 1 leads converted')).toBeTruthy();
+    expect(screen.getByLabelText('Asha: 0 cards scanned, 1 follow-ups completed, 0 leads converted')).toBeTruthy();
+  });
+
+  it('owner sees the remove action for members', async () => {
+    hook.mockReturnValue(data('owner'));
+    await render(<SharedEventScreen />);
+    await fireEvent.press(screen.getByText('Members 2'));
+    expect(screen.getByLabelText('Remove Bala')).toBeTruthy();
   });
 
   it('removed member: nothing shared is shown', async () => {

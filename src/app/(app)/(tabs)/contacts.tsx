@@ -91,7 +91,7 @@ export default function ContactsScreen() {
       });
     },
     [search, sort, filterKey, leadKey],
-    ['contacts', 'contact_tags', 'tags', 'contact_card_images', 'event_contacts'],
+    ['contacts', 'contact_tags', 'tags', 'contact_card_images', 'event_contacts', 'contact_follow_ups'],
   );
   const { data: total = 0 } = useLiveQuery(() => contactsRepo.countContacts(), [], ['contacts']);
   const sections = useMemo(() => buildSections(contacts ?? [], sort), [contacts, sort]);

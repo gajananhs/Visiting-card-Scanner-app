@@ -1,4 +1,5 @@
 import { hasForeignData } from '@/features/account/ownership';
+import { recordContactFollowUp, recordSharedFollowUp } from '@/db/repositories/followUps';
 import { shareContactWithEvent } from '@/db/repositories/sharedContacts';
 import type { Database, SyncedTable } from '@/db/types';
 import { createMigratedTestDatabase } from '@/test-utils/sqlite';
@@ -50,6 +51,22 @@ class TeamRemote implements RemoteAdapter {
           throw new SyncError('new row violates row-level security policy', false);
         }
       }
+    }
+    if (table === 'event_contact_follow_ups') {
+      for (const r of rows) {
+        if (r.user_id !== B || !this.memberOf.has(String(r.event_id))) {
+          throw new SyncError('new row violates row-level security policy', false);
+        }
+        const old = this.t(table).get(r.id);
+        // The server fills in the author's name and the time it stored the record; a resend keeps them.
+        this.t(table).set(r.id, {
+          ...r,
+          actor_name: old?.actor_name ?? 'Bala',
+          recorded_at: old?.recorded_at ?? new Date(this.tick).toISOString(),
+          server_updated_at: new Date((this.tick += 1000)).toISOString(),
+        });
+      }
+      return;
     }
     for (const r of rows) this.t(table).set(r.id, { ...r, server_updated_at: new Date((this.tick += 1000)).toISOString() });
   }
@@ -155,5 +172,62 @@ describe('collaborative events: offline-first sync', () => {
     );
     expect(left).toEqual([{ row_id: refused.id, last_error: expect.stringMatching(/row-level security/) }]);
     expect(await db.getFirstAsync('SELECT full_name FROM contacts WHERE id = ?', ['c2'])).toEqual({ full_name: 'Person c2' });
+  });
+});
+
+describe('follow-ups: offline-first sync', () => {
+  it('a team follow-up recorded offline uploads once, gets its author from the server and is not duplicated', async () => {
+    await seedContact('c1');
+    const { id: shared } = await shareContactWithEvent('e1', 'c1', db, 'scan');
+    remote.online = false;
+    const { id } = await recordSharedFollowUp(
+      'e1',
+      shared,
+      { status: 'discussing', notes: 'Asked for pricing', followedUpAt: new Date('2027-01-20T09:00:00Z'), nextFollowUpAt: null },
+      [],
+      db,
+      new Date('2027-01-20T10:00:00Z'),
+    );
+    await engine().run().catch(() => null);
+    expect(remote.t('event_contact_follow_ups' as SyncedTable).size).toBe(0);
+
+    remote.online = true;
+    clock += 60 * 60 * 1000;
+    await engine().run();
+    const up = remote.rows.get('event_contact_follow_ups')!;
+    expect(up.size).toBe(1);
+    expect(up.get(id)).toMatchObject({ user_id: B, event_id: 'e1', shared_contact_id: shared, status: 'discussing' });
+    // The card went up before its follow-up (parents first).
+    expect(remote.rows.get('event_shared_contacts')!.has(shared)).toBe(true);
+    // The server stamped the author's name (screens read other members' records from the server).
+    expect(up.get(id)!.actor_name).toBe('Bala');
+    expect(await db.getFirstAsync("SELECT COUNT(*) AS n FROM sync_queue WHERE table_name = 'event_contact_follow_ups'")).toEqual({ n: 0 });
+
+    clock += 1000;
+    await engine().run();
+    expect(remote.rows.get('event_contact_follow_ups')!.size).toBe(1);
+  });
+
+  it('a follow-up refused by the server (removed from the event) stays queued and does not block other uploads', async () => {
+    await seedContact('c1');
+    remote.memberOf.clear();
+    await recordSharedFollowUp(
+      'e1',
+      '5c000000-0000-0000-0000-000000000001',
+      { status: 'lead', notes: '', followedUpAt: new Date('2027-01-20T09:00:00Z'), nextFollowUpAt: null },
+      [],
+      db,
+      new Date('2027-01-20T10:00:00Z'),
+    );
+    await recordContactFollowUp(
+      'c1',
+      { status: 'customer', notes: '', followedUpAt: new Date('2027-01-20T09:00:00Z'), nextFollowUpAt: null },
+      db,
+      new Date('2027-01-20T10:00:00Z'),
+    );
+    await engine().run().catch(() => null);
+    expect(remote.t('event_contact_follow_ups' as SyncedTable).size).toBe(0);
+    expect(remote.t('contact_follow_ups' as SyncedTable).size).toBe(1);
+    expect(await db.getFirstAsync("SELECT COUNT(*) AS n FROM sync_queue WHERE table_name = 'event_contact_follow_ups'")).toEqual({ n: 1 });
   });
 });

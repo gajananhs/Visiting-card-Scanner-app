@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { CalendarDays, GitMerge, MoreHorizontal, Plus, Star, Tag as TagIcon, UserX } from 'lucide-react-native';
+import { CalendarDays, GitMerge, MoreHorizontal, Plus, Star, Tag as TagIcon, UserX, UsersRound } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -31,6 +31,9 @@ import { useContact, useDuplicatesOf } from '@/features/contacts/hooks';
 import { useContactActions } from '@/features/contacts/useContactActions';
 import { ContactDocuments } from '@/features/documents/components/ContactDocuments';
 import { shareContactToEvent } from '@/features/events/shared/shareContact';
+import { FollowUpBadge } from '@/features/followups/components/FollowUpBadge';
+import { FollowUpPanel } from '@/features/followups/components/FollowUpPanel';
+import { useContactFollowUps, useTeamStatuses } from '@/features/followups/hooks';
 import { LeadPanel, LeadStatusBadge } from '@/features/leads/components/LeadPanel';
 import { removeFollowUp } from '@/features/reminders/service';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
@@ -58,6 +61,8 @@ export default function ContactProfileScreen() {
   const actions = useContactActions(contact);
   const duplicates = useDuplicatesOf(contact);
   const [tagSheet, setTagSheet] = useState(false);
+  const followUps = useContactFollowUps(id);
+  const team = useTeamStatuses(id);
 
   const { data: images = [] } = useLiveQuery(() => imagesRepo.imagesForContact(id), [id], ['contact_card_images']);
   const { data: tags = [] } = useLiveQuery(() => tagsRepo.tagsForContact(id), [id], ['contact_tags', 'tags']);
@@ -107,6 +112,7 @@ export default function ContactProfileScreen() {
   const topDuplicate = duplicates[0];
 
   const addFollowUp = () => router.push({ pathname: '/reminders/edit', params: { contactId: id } });
+  const recordFollowUp = () => router.push({ pathname: '/follow-up/new', params: { contactId: id } });
 
   const toggleFavorite = async () => {
     haptics.selection();
@@ -204,6 +210,7 @@ export default function ContactProfileScreen() {
           </View>
           <View style={styles.tagRow}>
             <LeadStatusBadge status={contact.leadStatus} />
+            <FollowUpBadge status={followUps.current.status} nextFollowUpAt={followUps.current.nextFollowUpAt} hidePending />
             <LeadBadge rating={contact.leadRating} />
             {tags.map((t) => (
               <Chip key={t.id} label={t.name} dotColor={t.color} size="sm" onPress={() => setTagSheet(true)} />
@@ -257,13 +264,56 @@ export default function ContactProfileScreen() {
           />
         </ProfileSection>
 
-        <ProfileSection title="Follow-ups" actions={[{ label: 'Add', onPress: addFollowUp }]}>
+        <ProfileSection title="Follow-up">
+          <FollowUpPanel
+            current={followUps.current}
+            records={followUps.records}
+            loading={followUps.loading}
+            onRecord={recordFollowUp}
+            scopeNote="Private: only you can see this history."
+          />
+          {team.items.length ? (
+            <View style={styles.teamBlock}>
+              <Text variant="overline" color="textTertiary">
+                In team events
+              </Text>
+              <ListGroup>
+                {team.items.map((t) => (
+                  <ListRow
+                    key={t.sharedContactId}
+                    icon={UsersRound}
+                    iconTint={theme.colors.info}
+                    iconBackground={theme.colors.infoSoft}
+                    title={t.eventName}
+                    subtitle={
+                      t.current.lastFollowUpAt
+                        ? `Last by ${t.current.lastActorName || 'a member'} · ${formatDay(t.current.lastFollowUpAt)}`
+                        : team.offline
+                          ? 'Connect to see the team status'
+                          : 'No team follow-up yet'
+                    }
+                    trailing={<FollowUpBadge status={t.current.status} nextFollowUpAt={t.current.nextFollowUpAt} />}
+                    chevron
+                    onPress={() =>
+                      router.push({ pathname: '/events/shared/contact/[id]', params: { id: t.sharedContactId, eventId: t.eventId } })
+                    }
+                  />
+                ))}
+              </ListGroup>
+              <Text variant="caption" color="textTertiary">
+                Each event keeps its own follow-up history, visible to its members. It is not mixed with your private history.
+              </Text>
+            </View>
+          ) : null}
+        </ProfileSection>
+
+        <ProfileSection title="Reminders" actions={[{ label: 'Add', onPress: addFollowUp }]}>
           {pendingReminders.length || doneReminders.length ? (
             <FollowUpList reminders={[...pendingReminders, ...doneReminders]} />
           ) : (
             <Card onPress={addFollowUp} accessibilityLabel="Add a follow-up reminder">
               <Text variant="subhead" color="textSecondary">
-                No follow-ups. Set a reminder so this lead doesn&apos;t go cold.
+                No reminders. Set one so this lead doesn&apos;t go cold.
               </Text>
             </Card>
           )}
@@ -351,5 +401,6 @@ const styles = StyleSheet.create({
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6 },
   dupBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   noteCard: { gap: 6, marginBottom: 2 },
+  teamBlock: { gap: 8 },
   meta: { marginTop: -8 },
 });

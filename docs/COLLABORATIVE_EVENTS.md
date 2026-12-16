@@ -11,7 +11,7 @@ An event owner invites other Event Card Scanner users with a QR code. Members sc
 | 3 | Invitee: Events → **Join event** (or any in-app QR scan) | The app calls `get_event_invitation`, which shows the event name, dates, place, organizer and member count. Expired, revoked, used-up or unknown invitations reveal nothing about the event. **Nothing is joined yet.** |
 | 4 | Invitee taps **Accept & join** | `accept_event_invitation` adds the membership. Running it twice does nothing extra (one row per event and user). **Decline** makes no server call. |
 | 5 | Any member: **Scan Business Card** | The normal scan, OCR and review flow runs. On save, the card goes into the scanner's own contacts as before, and a copy of its shareable fields is written to `event_shared_contacts`. That copy holds the name, company, designation, phones, emails, websites, address, lead status and the card photo. |
-| 6 | All members | The dashboard (Overview · Shared contacts · Members · Activity · Invitations) is updated through Supabase Realtime. |
+| 6 | All members | The dashboard (Overview · Follow-ups · Shared contacts · Members · Activity · Invitations) is updated through Supabase Realtime. |
 
 A private contact can also be shared later: open the contact, then ••• → **Share with an event team**. It is never shared unless the user does this.
 
@@ -76,7 +76,7 @@ These tables are new. The existing `networking_events` (the event itself, owned 
   - Members read the event's members, shared cards and activity.
   - Scanners insert and update only their own cards, and only while they are members.
   - Notes are readable only by their author.
-  - Only the owner can read invitations.
+  - The owner reads every invitation of the event; a member reads only the invitations they created (while still a member).
   - `anon` gets nothing.
   - Clients have no write privilege on members, invitations or activity. All changes go through `SECURITY DEFINER` functions that check the caller: `create_event_invitation`, `accept_event_invitation`, `revoke_event_invitation`, `remove_event_member`, `leave_event` and `remove_shared_contact`.
 - **Triggers.** A shared card can't be moved to another event or re-pointed at a different source contact. It also can't be restored after removal or have its image path pointed at someone else's folder.
@@ -92,10 +92,39 @@ These tables are new. The existing `networking_events` (the event itself, owned 
 - **Rejected rows.** If a row is refused (for example the user was removed while offline), the batch is retried row by row. Other uploads are not held back, and the refused row stays queued with its error rather than being dropped.
 - **Offline list.** The list of shared and joined events is cached per account, so a joined event can still be chosen for scanning offline.
 
+## Member invitations, follow-ups and statistics (migration `20261218000000_member_invites_follow_ups.sql`)
+
+### Permissions
+
+| Action | Owner | Member | Removed / former member | Outsider |
+|---|---|---|---|---|
+| Create an invitation (QR / link) | yes | yes (max 10 active each, 100 per event) | no | no |
+| See invitations | all | own | no | no |
+| Revoke an invitation | any | own | no | no |
+| Remove members, edit the event, remove others' cards | yes | no | no | no |
+| Record / read team follow-ups on shared cards | yes | yes | no | no |
+| Follow-up statistics | yes | yes | no | no |
+
+- Invitees still have to accept. Duplicate memberships are impossible (`(event_id, user_id)` unique, accepting twice is a no-op). The app shows a member's open multi-use invitation again instead of creating a new one.
+- `event_members.invited_by` records who invited each member; the activity feed shows "X joined the event · invited by Y".
+- When a member is removed or leaves, every active invitation they created is revoked, and invitations they created stop working (the preview shows them as revoked).
+
+### Follow-ups
+
+- **Statuses** live in `follow_up_statuses` (pending, discussing, lead, customer, not_interested, wrong_contact, follow_up_required). New ones can be added there; the app shows unknown statuses with the server's label and a neutral badge.
+- **Follow-up status is not the lead stage.** The lead pipeline (`contacts.lead_status`) is unchanged. Recording a follow-up on your own contact can optionally move the lead stage forward (never backwards), only when you leave that option ticked.
+- **Private contacts**: `contact_follow_ups`, owner-only, synced like other personal data.
+- **Shared cards**: `event_contact_follow_ups`, visible to the event's active members. The server checks membership on insert, takes the author from the token, fills in the author's name, the previous status and the time it stored the record. Records can't be edited or deleted; re-sending the same record (offline retry) is a no-op, so nothing is duplicated.
+- The current status of a card is its latest record by the date of the follow-up. Each event keeps its own history. A contact shared with two events has two separate team histories plus your private one; the contact screen lists the team statuses under **In team events** and never mixes them with the private history.
+- **Activity**: `follow_up_recorded`, `follow_up_status_changed`, `lead_converted`, `customer_converted`, `follow_up_scheduled` and `contact_scanned` (cards scanned straight into the event; `contact_shared` is used for existing contacts shared later). Entries are written by triggers when the record reaches the server, so offline follow-ups appear once they upload.
+- **Statistics**: `event_follow_up_overview(event)` (members only) returns totals per status, overdue count, per-card current state and per-member Cards scanned / Follow-ups completed / Leads converted, counted from the records. `my_event_overview()` feeds the home screen's Events section.
+- Account deletion (`delete-account`) removes the user's follow-up records with the rest of their data.
+
 ## Tests
 
 - `supabase/tests/shared_events_test.sql` covers three identities (owner A, member B, unrelated C): invite, preview without joining, accept (idempotent), sharing, visibility, private notes, outsider denial, cross-event denial, removal, re-join rules, single-use, revoked and expired invitations, moderation, leaving, event deletion and `anon`.
-- Run all SQL checks: `psql -f supabase/tests/supabase_stubs.sql`, every migration, then `rls_test.sql`, `ai_quota_test.sql` and `shared_events_test.sql`.
+- `supabase/tests/follow_ups_test.sql` covers four identities (owner A, member B invited by A, member C invited by B, outsider D): member invitations and limits, who sees and revokes which invitation, accept attribution, scanned vs shared cards, team follow-ups (author from the token, forged fields ignored, no edits or deletes, idempotent resend), statistics, private follow-ups, removal and leaving (access lost, invitations revoked, history kept), removed cards and `anon`.
+- Run all SQL checks: `psql -f supabase/tests/supabase_stubs.sql`, every migration, then `rls_test.sql`, `ai_quota_test.sql`, `shared_events_test.sql` and `follow_ups_test.sql`.
 - Jest:
   - `src/features/events/shared/__tests__/*`: invite parsing, list merge, the Join screen (no auto-join) and the dashboard.
   - `src/db/__tests__/sharedContacts.test.ts`: schema v4 and the repository.
@@ -105,3 +134,5 @@ These tables are new. The existing `networking_events` (the event itself, owned 
 ## Rollback
 
 `supabase/rollback/20261216000000_shared_events.down.sql` removes only what the migration added. It deletes all collaboration data.
+
+`supabase/rollback/20261218000000_member_invites_follow_ups.down.sql` removes the follow-up tables, statuses and functions added later (deleting follow-up history); the earlier function bodies from `20261216000000`/`20261217000000` must then be re-applied.

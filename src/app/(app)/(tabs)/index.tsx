@@ -27,6 +27,8 @@ import {
   Text,
 } from '@/components/ui';
 import { eventsRepo } from '@/db';
+import { HomeEventsSection } from '@/features/events/shared/components/HomeEventsSection';
+import { FollowUpBadge } from '@/features/followups/components/FollowUpBadge';
 import { useHomeData } from '@/features/home/useHomeData';
 import { completeFollowUp } from '@/features/reminders/service';
 import { startScanSession } from '@/features/scanner/session';
@@ -181,6 +183,8 @@ export default function HomeScreen() {
         </>
       ) : null}
 
+      <HomeEventsSection style={styles.section} />
+
       <SectionHeader title="Recently added" actionLabel={recent.data?.length ? 'All contacts' : undefined} onAction={() => router.push('/contacts')} style={styles.section} />
       {recent.loading && !recent.data ? (
         <View style={styles.skeletons}>
@@ -196,6 +200,7 @@ export default function HomeScreen() {
               title={displayName(c)}
               subtitle={[c.jobTitle, c.company].filter(Boolean).join(' · ') || c.phones[0]?.value || c.emails[0]?.value}
               leading={<Avatar name={displayName(c)} uri={c.avatarUri ?? c.thumbnailUri} size={40} />}
+              trailing={<FollowUpBadge status={c.followUpStatus} nextFollowUpAt={c.followUpNextAt} hidePending />}
               chevron
               onPress={() => router.push({ pathname: '/contact/[id]', params: { id: c.id } })}
             />

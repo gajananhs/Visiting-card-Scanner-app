@@ -1,12 +1,18 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { followUpsRepo } from '@/db';
 import { subscribeToChanges } from '@/db/events';
 import { listOwnShared, pendingSharedIds } from '@/db/repositories/sharedContacts';
+import { currentFrom } from '@/features/followups/history';
+import { NO_FOLLOW_UP, type CurrentFollowUp, type FollowUpRecord } from '@/features/followups/types';
 import { useAuthStore } from '@/stores/authStore';
 
 import {
+  cachedEventOverview,
   cachedSharedEvents,
+  fetchEventOverview,
+  fetchFollowUpOverview,
   fetchSharedEvents,
   listActivity,
   listInvitations,
@@ -16,8 +22,16 @@ import {
   SharedEventError,
 } from './api';
 import { mergeSharedLists, type SharedContactItem } from './merge';
-import type { EventActivity, EventInvitation, EventMember, SharedContact, SharedEventSummary } from './types';
-import { useEventRealtime, type RealtimeTopic } from './useEventRealtime';
+import type {
+  EventActivity,
+  EventInvitation,
+  EventMember,
+  EventOverview,
+  FollowUpOverview,
+  SharedContact,
+  SharedEventSummary,
+} from './types';
+import { useActivityFeed, useEventRealtime, type RealtimeTopic } from './useEventRealtime';
 
 /** The user's shared/joined events: cached list first, refreshed whenever the screen gains focus. */
 export function useSharedEvents() {
@@ -69,7 +83,14 @@ export interface SharedEventData {
   names: Map<string, string>;
   contacts: SharedContactItem[];
   activity: EventActivity[];
+  /** The owner sees every invitation; a member sees the ones they created. */
   invitations: EventInvitation[];
+  /** Follow-up statistics from the server; null until loaded (or offline). */
+  followUps: FollowUpOverview | null;
+  /** This user's follow-ups not uploaded yet (counted in `statusOf` right away). */
+  pendingFollowUps: FollowUpRecord[];
+  /** Current team follow-up status of a shared card, including pending local records. */
+  statusOf: (sharedContactId: string) => CurrentFollowUp;
   refreshing: boolean;
   refresh: () => Promise<void>;
 }
@@ -89,6 +110,8 @@ export function useSharedEventData(eventId: string): SharedEventData {
   const [local, setLocal] = useState<{ rows: SharedContact[]; pending: Set<string> }>({ rows: [], pending: new Set() });
   const [activity, setActivity] = useState<EventActivity[]>([]);
   const [invitations, setInvitations] = useState<EventInvitation[]>([]);
+  const [followUps, setFollowUps] = useState<FollowUpOverview | null>(null);
+  const [pendingFollowUps, setPendingFollowUps] = useState<FollowUpRecord[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const isOwner = useRef(false);
 
@@ -98,6 +121,7 @@ export function useSharedEventData(eventId: string): SharedEventData {
     setServerContacts([]);
     setActivity([]);
     setInvitations([]);
+    setFollowUps(null);
   }, []);
 
   const handleError = useCallback(
@@ -115,8 +139,13 @@ export function useSharedEventData(eventId: string): SharedEventData {
   );
 
   const loadLocal = useCallback(async () => {
-    const [rows, pending] = await Promise.all([listOwnShared(eventId), pendingSharedIds()]);
+    const [rows, pending, pendingFu] = await Promise.all([
+      listOwnShared(eventId),
+      pendingSharedIds(),
+      followUpsRepo.pendingSharedFollowUps(eventId),
+    ]);
     setLocal({ rows, pending });
+    setPendingFollowUps(pendingFu);
   }, [eventId]);
 
   const loadAll = useCallback(async () => {
@@ -130,17 +159,20 @@ export function useSharedEventData(eventId: string): SharedEventData {
         return;
       }
       isOwner.current = found.role === 'owner';
-      const [m, c, a, inv] = await Promise.all([
+      const [m, c, a, inv, fu] = await Promise.all([
         listMembers(eventId),
         listSharedContacts(eventId),
         listActivity(eventId),
-        isOwner.current ? listInvitations(eventId) : Promise.resolve([]),
+        // Row-level security returns the owner every invitation, a member their own.
+        listInvitations(eventId),
+        fetchFollowUpOverview(eventId),
       ]);
       setSummary(found);
       setMembers(m);
       setServerContacts(c);
       setActivity(a);
       setInvitations(inv);
+      setFollowUps(fu);
       setAccess('ok');
     } catch (e) {
       handleError(e);
@@ -167,16 +199,19 @@ export function useSharedEventData(eventId: string): SharedEventData {
             setAccess('no-access');
             return;
           }
-          setMembers(await listMembers(eventId));
+          const [m, fu] = await Promise.all([listMembers(eventId), fetchFollowUpOverview(eventId)]);
+          setMembers(m);
+          setFollowUps(fu);
         } else if (topic === 'contacts') {
-          setServerContacts(await listSharedContacts(eventId));
+          const [c, fu] = await Promise.all([listSharedContacts(eventId), fetchFollowUpOverview(eventId)]);
+          setServerContacts(c);
+          setFollowUps(fu);
+        } else if (topic === 'followups') {
+          setFollowUps(await fetchFollowUpOverview(eventId));
         } else {
-          const [a, inv] = await Promise.all([
-            listActivity(eventId),
-            isOwner.current ? listInvitations(eventId) : Promise.resolve(null),
-          ]);
+          const [a, inv] = await Promise.all([listActivity(eventId), listInvitations(eventId)]);
           setActivity(a);
-          if (inv) setInvitations(inv);
+          setInvitations(inv);
         }
       } catch (e) {
         handleError(e);
@@ -199,8 +234,13 @@ export function useSharedEventData(eventId: string): SharedEventData {
   useEffect(
     () =>
       subscribeToChanges((tables) => {
-        if (tables.has('event_shared_contacts') || tables.has('sync_queue')) void loadLocal();
-        if (tables.has('sync_queue')) void listSharedContacts(eventId).then(setServerContacts).catch(() => undefined);
+        if (tables.has('event_shared_contacts') || tables.has('event_contact_follow_ups') || tables.has('sync_queue')) {
+          void loadLocal().catch(() => undefined);
+        }
+        if (tables.has('sync_queue')) {
+          void listSharedContacts(eventId).then(setServerContacts).catch(() => undefined);
+          void fetchFollowUpOverview(eventId).then(setFollowUps).catch(() => undefined);
+        }
       }),
     [eventId, loadLocal],
   );
@@ -213,5 +253,99 @@ export function useSharedEventData(eventId: string): SharedEventData {
     ? { ...summary, memberCount, contactCount: Math.max(contacts.length, access === 'ok' ? 0 : summary.contactCount) }
     : null;
 
-  return { access, summary: liveSummary, members: active, names, contacts, activity, invitations, refreshing, refresh: loadAll };
+  const serverStatus = new Map((followUps?.contacts ?? []).map((c) => [c.id, c]));
+  const pendingBy = new Map<string, FollowUpRecord[]>();
+  for (const r of pendingFollowUps) pendingBy.set(r.subjectId, [...(pendingBy.get(r.subjectId) ?? []), r]);
+  const statusOf = (id: string): CurrentFollowUp => {
+    const server = serverStatus.get(id);
+    const base: CurrentFollowUp = server
+      ? {
+          status: server.status,
+          lastFollowUpAt: server.lastFollowUpAt,
+          nextFollowUpAt: server.nextFollowUpAt,
+          lastActorName: server.lastActorName,
+          records: server.records,
+        }
+      : NO_FOLLOW_UP;
+    const mine = pendingBy.get(id);
+    if (!mine?.length) return base;
+    const latestLocal = currentFrom(mine);
+    const localNewer =
+      !base.lastFollowUpAt || Date.parse(latestLocal.lastFollowUpAt ?? '') >= Date.parse(base.lastFollowUpAt);
+    return localNewer
+      ? { ...latestLocal, lastActorName: 'You', records: base.records + mine.length }
+      : { ...base, records: base.records + mine.length };
+  };
+
+  return {
+    access,
+    summary: liveSummary,
+    members: active,
+    names,
+    contacts,
+    activity,
+    invitations,
+    followUps: access === 'no-access' ? null : followUps,
+    pendingFollowUps,
+    statusOf,
+    refreshing,
+    refresh: loadAll,
+  };
+}
+
+/**
+ * Recent and active team events for the home screen: cached list first, then
+ * refreshed on focus and whenever something happens in one of the events
+ * (Realtime only delivers rows of events the user is a member of).
+ */
+export function useEventOverview() {
+  const [events, setEvents] = useState<EventOverview[] | null>(null);
+  const [error, setError] = useState<'offline' | 'failed' | null>(null);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setEvents(await fetchEventOverview());
+      setError(null);
+    } catch (e) {
+      setError(e instanceof SharedEventError && !e.offline ? 'failed' : 'offline');
+      setEvents((prev) => prev ?? []);
+    }
+  }, []);
+
+  const refreshSoon = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void refresh(), 1500);
+  }, [refresh]);
+
+  useEffect(() => {
+    let alive = true;
+    void cachedEventOverview().then((list) => {
+      if (alive) setEvents((prev) => prev ?? list);
+    });
+    return () => {
+      alive = false;
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+
+  useActivityFeed(userId ? refreshSoon : null);
+
+  // A scan or follow-up uploaded from this phone changes the counts too.
+  useEffect(
+    () =>
+      subscribeToChanges((tables) => {
+        if (tables.has('sync_queue')) refreshSoon();
+      }),
+    [refreshSoon],
+  );
+
+  return { events: events ?? [], loaded: events !== null, error, refresh };
 }

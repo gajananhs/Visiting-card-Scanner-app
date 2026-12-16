@@ -26,6 +26,10 @@ const OWNED_TABLES = [
   // Collaborative events: the user's private notes, the cards they shared with
   // other people's events, their memberships and their activity entries. Their
   // own events (and everything in them) go with networking_events (FK cascade).
+  // Follow-ups they recorded on shared cards go first; follow-ups other members
+  // recorded on cards this user shared go with those cards (FK cascade).
+  'event_contact_follow_ups',
+  'contact_follow_ups',
   'event_contact_notes',
   'event_shared_contacts',
   'event_activity',
